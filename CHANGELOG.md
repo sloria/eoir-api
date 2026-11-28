@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.1.0...eoir-api-v2.2.0) (2026-11-28)
+
+
+### Features
+
+* per-browser interval and captcha_cooldown ([#155](https://github.com/sloria/eoir-api/issues/155)) ([231e09e](https://github.com/sloria/eoir-api/commit/231e09e538b09d6ebd7ca9dc7365b6bef9eda59c))
+
 ## [2.1.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.0.0...eoir-api-v2.1.0) (2026-11-27)
 
 
