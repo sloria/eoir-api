@@ -50,10 +50,12 @@ intercept = false
 # `name` determines the profile dir name.
 [[browsers]]
 name = "default"
-# Omit `proxy` to connect directly. username / password are optional.
 # proxy = { server = "socks5://127.0.0.1:1080", username = { env = "PROXY_USER" }, password = { env = "PROXY_PASS" } }
 # Optional. Retries after a captcha prefer another group.
 # group = "provider-a"
+# Optional overrides of the [lookup] values.
+# interval = 30
+# captcha_cooldown = 300
 
 [usage]
 # SQLite file recording tenant usage.

@@ -96,6 +96,8 @@ class Browser(_Base):
     name: SafeName
     proxy: Proxy | None = None
     group: Annotated[str, msgspec.Meta(min_length=1)] | None = None
+    interval: Seconds | None = None
+    captcha_cooldown: Seconds | None = None
 
 
 class Tenant(_Base):

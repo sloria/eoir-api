@@ -30,7 +30,7 @@ from eoir_api.exceptions import (
     QuotaExceededError,
 )
 from eoir_api.lib.cache import TTLCache
-from eoir_api.settings import Settings
+from eoir_api.settings import Browser, Settings
 from eoir_api.usage import LookupOutcome, TenantUsage
 
 logger = structlog.get_logger()
@@ -52,6 +52,8 @@ class BrowserSlot:
     name: str
     browser: SupportsLookup
     group: str | None
+    interval: float
+    captcha_cooldown: float
     lock: anyio.Lock = field(default_factory=anyio.Lock)
     last_started: float = -math.inf
     cooldown_until: float = -math.inf
@@ -117,10 +119,25 @@ class CaseService:
         self._cache: TTLCache[ACISPayload] = TTLCache(
             ttl=self.settings.lookup.cache_ttl
         )
-        groups = {b.name: b.group for b in self.settings.browsers}
-        self._slots = [
-            BrowserSlot(name, b, groups.get(name)) for name, b in self.browsers.items()
-        ]
+        lookup = self.settings.lookup
+        configs = {b.name: b for b in self.settings.browsers}
+        self._slots = []
+        for name, browser in self.browsers.items():
+            config = configs.get(name) or Browser(name=name)
+            interval, captcha_cooldown = config.interval, config.captcha_cooldown
+            self._slots.append(
+                BrowserSlot(
+                    name,
+                    browser,
+                    config.group,
+                    interval=lookup.interval if interval is None else interval,
+                    captcha_cooldown=(
+                        lookup.captcha_cooldown
+                        if captcha_cooldown is None
+                        else captcha_cooldown
+                    ),
+                )
+            )
 
     @property
     def pending(self) -> int:
@@ -130,9 +147,12 @@ class CaseService:
     def estimated_wait(self) -> float:
         """Projected seconds before a newly-arriving request would start."""
         now = self.clock()
-        available = sum(not slot.in_cooldown(now) for slot in self._slots)
-        per_lookup = max(self.avg_lookup_seconds, self.settings.lookup.interval)
-        return self._pending * per_lookup / max(1, available)
+        lookups_per_second = sum(
+            1 / max(self.avg_lookup_seconds, slot.interval)
+            for slot in self._slots
+            if not slot.in_cooldown(now)
+        )
+        return self._pending / lookups_per_second if lookups_per_second else math.inf
 
     @property
     def retry_after(self) -> float:
@@ -187,7 +207,7 @@ class CaseService:
                 if slot.in_cooldown(now):  # cooled down while waiting for the lock
                     continue
                 tried.add(slot)
-                delay = self.settings.lookup.interval - (now - slot.last_started)
+                delay = slot.interval - (now - slot.last_started)
                 if delay > 0:
                     if delay >= 1:
                         logger.info(
@@ -207,14 +227,12 @@ class CaseService:
                         )
                 except CaptchaError as exc:
                     if exc.reason is not CaptchaError.Reason.NO_RESPONSE:
-                        slot.cooldown_until = (
-                            self.clock() + self.settings.lookup.captcha_cooldown
-                        )
+                        slot.cooldown_until = self.clock() + slot.captcha_cooldown
                         logger.warning(
                             "lookup.cooldown",
                             browser=slot.name,
                             group=slot.group,
-                            seconds=self.settings.lookup.captcha_cooldown,
+                            seconds=slot.captcha_cooldown,
                         )
                     if len(tried) >= max_browsers:
                         logger.warning("lookup.capped", browsers=len(tried))

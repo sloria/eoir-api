@@ -289,11 +289,8 @@ async def test_all_browsers_unavailable_raises_with_retry_after(
     assert rejected.outcome == "captcha"
 
 
-async def test_lookup_interval_applies_per_browser(
-    usage, multi_browser_service, settings, clock, monkeypatch
-):
-    service = multi_browser_service
-    settings.lookup.interval = 30
+@pytest.fixture
+def sleeps(clock, monkeypatch) -> list[float]:
     sleeps: list[float] = []
 
     async def fake_sleep(delay: float) -> None:
@@ -301,6 +298,14 @@ async def test_lookup_interval_applies_per_browser(
         clock.now += delay
 
     monkeypatch.setattr("eoir_api.service.anyio.sleep", fake_sleep)
+    return sleeps
+
+
+async def test_lookup_interval_applies_per_browser(
+    usage, browsers, settings, clock, sleeps
+):
+    settings.lookup.interval = 30
+    service = CaseService(browsers, settings, clock=clock)
 
     await service.get_case("100000000", VE, usage=usage)
     clock.now += 10
@@ -310,6 +315,50 @@ async def test_lookup_interval_applies_per_browser(
     clock.now += 10
     await service.get_case("100000002", VE, usage=usage)
     assert sleeps == [10]
+
+
+async def test_browser_interval_overrides_the_lookup_interval(
+    usage, browsers, settings, clock, sleeps
+):
+    settings.lookup.interval = 30
+    settings.browsers = [Browser(name="a", interval=10), Browser(name="b")]
+    service = CaseService(browsers, settings, clock=clock)
+
+    for i in range(4):
+        await service.get_case(f"10000000{i}", VE, usage=usage)
+    # a, b, then a after its 10 s and b after its 30 s
+    assert sleeps == [10, 20]
+
+
+async def test_browser_captcha_cooldown_overrides_the_lookup_cooldown(
+    usage, browsers, settings, clock
+):
+    settings.browsers = [Browser(name="a", captcha_cooldown=100), Browser(name="b")]
+    service = CaseService(browsers, settings, clock=clock)
+    a, b = browsers.values()
+    a.error = b.error = CAPTCHA
+    with pytest.raises(CaptchaError):
+        await service.get_case(A_NUMBER, VE, usage=usage)
+    a.error = b.error = None
+
+    assert service.retry_after == 100
+    clock.now += 101
+    await service.get_case(A_NUMBER, VE, usage=usage)
+    assert [len(a.calls), len(b.calls)] == [2, 1]
+
+
+async def test_queue_guard_counts_a_browsers_own_interval(
+    usage, browsers, settings, clock
+):
+    settings.browsers = [
+        Browser(name="a", interval=120),
+        Browser(name="b", interval=120),
+    ]
+    service = CaseService(browsers, settings, clock=clock)
+    service._pending = 1  # 1 * 120s / 2 browsers = 60s > max_queue_wait (30s)
+
+    with pytest.raises(QueueTimeoutError):
+        await service.get_case(A_NUMBER, VE, usage=usage)
 
 
 @pytest.mark.parametrize(
