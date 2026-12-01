@@ -8,7 +8,7 @@ from acis_browser import CaptchaError
 from sentry_sdk.integrations.litestar import LitestarIntegration
 from sentry_sdk.transport import Transport
 
-from eoir_api.app import scrub_sentry_event
+from eoir_api.app import SENTRY_DATA_COLLECTION_OPTIONS, scrub_sentry_event
 from eoir_api.exceptions import BrowserUnavailableError
 
 A_NUMBER = "999999999"
@@ -31,7 +31,7 @@ def sentry_events():
     sentry_sdk.init(
         dsn="https://key@sentry.invalid/1",
         transport=transport,
-        include_local_variables=False,
+        data_collection=SENTRY_DATA_COLLECTION_OPTIONS,
         before_send=scrub_sentry_event,
         integrations=[LitestarIntegration()],
     )

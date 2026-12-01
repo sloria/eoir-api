@@ -60,6 +60,7 @@ if TYPE_CHECKING:
 
     from litestar.plugins import PluginProtocol
     from patchright.async_api import ProxySettings
+    from sentry_sdk._types import DataCollectionUserOptions
 
 logger = structlog.get_logger()
 
@@ -234,6 +235,14 @@ def is_expected_error(hint: Any) -> bool:
     return False
 
 
+# Prevent A-Numbers from getting sent to Sentry
+SENTRY_DATA_COLLECTION_OPTIONS: DataCollectionUserOptions = {
+    "http_bodies": [],
+    "stack_frame_variables": False,
+    "user_info": False,
+}
+
+
 def scrub_sentry_event(event: Any, hint: Any) -> Any:
     # Captcha errors and cooldowns are expected, so don't send them to Sentry
     if is_expected_error(hint):
@@ -271,8 +280,7 @@ def create_app(settings: Settings) -> Litestar:
     if settings.sentry.dsn:
         sentry_sdk.init(
             settings.sentry.dsn,
-            include_local_variables=False,
-            send_default_pii=False,
+            data_collection=SENTRY_DATA_COLLECTION_OPTIONS,
             before_send=scrub_sentry_event,
             environment=settings.sentry.environment or None,
             integrations=[LitestarIntegration()],
