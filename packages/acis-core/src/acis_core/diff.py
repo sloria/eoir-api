@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import Enum, auto
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal, TypeAlias
 
 if TYPE_CHECKING:
     import datetime as dt
 
     from acis_core.case import Case, Hearing, Motion
+
+DetailField: TypeAlias = Literal["judge", "location", "type", "medium"]
 
 
 class ChangeKind(Enum):
@@ -42,8 +44,8 @@ MOTION_AND_APPEAL_KINDS = frozenset(
 @dataclass(frozen=True)
 class Change:
     kind: ChangeKind
-    # Hearing field -> (old, new), raw values
-    details: dict[str, tuple[str, str]] = field(default_factory=dict)
+    # Hearing field -> (old, new), unformatted values
+    details: dict[DetailField, tuple[str, str]] = field(default_factory=dict)
     motion: Motion | None = None
 
 
@@ -85,14 +87,17 @@ def _hearing_change(prior: Case, current: Case) -> Change | None:
     return Change(kind=kind, details=details)
 
 
-def _detail_changes(prior: Hearing, current: Hearing) -> dict[str, tuple[str, str]]:
-    changes = {}
-    for name, old, new in [
+def _detail_changes(
+    prior: Hearing, current: Hearing
+) -> dict[DetailField, tuple[str, str]]:
+    changes: dict[DetailField, tuple[str, str]] = {}
+    fields: list[tuple[DetailField, str | None, str | None]] = [
         ("judge", prior.judge, current.judge),
         ("location", prior.location, current.location),
         ("type", prior.type, current.type),
         ("medium", prior.medium, current.medium),
-    ]:
+    ]
+    for name, old, new in fields:
         # Only flag when both sides are known; a previously-empty value isn't a change
         if old is not None and new is not None and old != new:
             changes[name] = (old, new)
