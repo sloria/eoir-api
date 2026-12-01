@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0](https://github.com/sloria/eoir-api/compare/acis-core-v1.6.0...acis-core-v1.7.0) (2026-12-01)
+
+
+### Features
+
+* **types:** improve typing of Change.details ([#162](https://github.com/sloria/eoir-api/issues/162)) ([dd205de](https://github.com/sloria/eoir-api/commit/dd205de0f6a3954f3fc1fbaa9d5c074885af76b0))
+
 ## [1.6.0](https://github.com/sloria/eoir-api/compare/acis-core-v1.5.0...acis-core-v1.6.0) (2026-11-26)
 
 
