@@ -70,7 +70,6 @@ def lookup(a_number: str, nationality: str) -> eoir_api_client.LookupResult:
             except (eoir_api_client.ServerError, eoir_api_client.NetworkError):
                 # Exponential backoff
                 time.sleep(2**attempt)
-        return client.lookup(a_number, nationality)
 ```
 
 ### Celery example
