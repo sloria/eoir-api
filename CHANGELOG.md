@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.2.2](https://github.com/sloria/eoir-api/compare/eoir-api-v2.2.1...eoir-api-v2.2.2) (2026-12-05)
+
+
+### Dependencies
+
+* update dependency sqlspec to v0.74.2 ([#169](https://github.com/sloria/eoir-api/issues/169)) ([aac8d39](https://github.com/sloria/eoir-api/commit/aac8d39ef4655de2f261df1645cdc0038c21e49e))
+
 ## [2.2.1](https://github.com/sloria/eoir-api/compare/eoir-api-v2.2.0...eoir-api-v2.2.1) (2026-12-01)
 
 
