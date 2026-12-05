@@ -1,31 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": [
-    "config:best-practices",
-    "group:allNonMajor",
-    ":enablePreCommit"
-  ],
-  "lockFileMaintenance": {
-    "semanticCommitType": "deps",
-    "semanticCommitScope": null
-  },
+  "extends": ["github>casestatus-io/renovate-config"],
   "packageRules": [
-    {
-      "matchDatasources": ["pypi"],
-      "minimumReleaseAge": "7 days"
-    },
-    {
-      "matchManagers": ["pep621"],
-      "matchDepTypes": ["project.dependencies"],
-      "semanticCommitType": "deps",
-      "semanticCommitScope": null
-    },
-    {
-      "matchManagers": ["pep621"],
-      "matchDepTypes": ["project.dependencies"],
-      "matchUpdateTypes": ["minor", "patch"],
-      "groupName": "runtime dependencies"
-    },
     {
       "matchPackageNames": ["patchright"],
       "groupName": "patchright",
