@@ -276,6 +276,9 @@ async def test_browser_closing_mid_page_load_is_browser_lost(acis_browser):
         async def new_page(self):
             return Page()
 
+        async def clear_cookies(self, name):
+            raise TargetClosedError
+
     async def fake_close() -> None:
         pass
 
@@ -445,6 +448,9 @@ class FakeContext:
     async def new_page(self):
         self.pages.append(FakePage(self))
         return self.pages[-1]
+
+    async def clear_cookies(self, name):
+        pass
 
     async def close(self):
         pass
