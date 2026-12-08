@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.0](https://github.com/sloria/eoir-api/compare/acis-browser-v3.9.0...acis-browser-v3.10.0) (2026-12-08)
+
+
+### Features
+
+* improve hit rates by dropping clearance cookie ([#172](https://github.com/sloria/eoir-api/issues/172)) ([e62d4f6](https://github.com/sloria/eoir-api/commit/e62d4f6a50455d25f6202ad8a102ed3d18dc278b))
+
 ## [3.9.0](https://github.com/sloria/eoir-api/compare/acis-browser-v3.8.3...acis-browser-v3.9.0) (2026-11-23)
 
 
