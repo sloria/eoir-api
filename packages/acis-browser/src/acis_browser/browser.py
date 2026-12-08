@@ -155,6 +155,7 @@ class ACISBrowser:
             proxy=self.proxy,
             args=[f"--disk-cache-dir={cache_blocker}"],
         )
+        await self._drop_clearance()
 
     async def close(self) -> None:
         async with self._lock:
@@ -333,6 +334,7 @@ class ACISBrowser:
             raise UpstreamError("Could not lookup case") from exc
         finally:
             try:
+                await self._drop_clearance()
                 await self._clear_site_storage(page)
             except BROWSER_LOST_ERRORS as exc:
                 logger.warning("could not clear site storage", error=str(exc))
@@ -360,6 +362,10 @@ class ACISBrowser:
         if not app_hydrated:
             raise UpstreamError("ACIS did not finish loading")
         await self._dismiss_modal(page)
+
+    async def _drop_clearance(self) -> None:
+        if self._context is not None:
+            await self._context.clear_cookies(name="cf_clearance")
 
     async def _clear_site_storage(self, page: Page) -> None:
         # Unload the app first, or it could write after the clear
