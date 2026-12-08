@@ -5,7 +5,7 @@
   "packages": {
     ".": {
       "component": "eoir-api",
-      "exclude-paths": ["packages"],
+      "exclude-paths": ["packages/eoir-api-client"],
       "extra-files": [
         {
           "type": "toml",
