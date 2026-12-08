@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.2.2...eoir-api-v2.3.0) (2026-12-08)
+
+
+### Features
+
+* improve hit rates by dropping clearance cookie ([#172](https://github.com/sloria/eoir-api/issues/172)) ([e62d4f6](https://github.com/sloria/eoir-api/commit/e62d4f6a50455d25f6202ad8a102ed3d18dc278b))
+
 ## [2.2.2](https://github.com/sloria/eoir-api/compare/eoir-api-v2.2.1...eoir-api-v2.2.2) (2026-12-05)
 
 
