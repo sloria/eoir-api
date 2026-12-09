@@ -542,6 +542,33 @@ async def test_retry_prefers_the_group_challenged_longest_ago(
     assert len(e.calls) == 1
 
 
+async def test_retry_ignores_challenges_older_than_two_cooldowns(
+    usage, master_hearing, settings, clock, sleeps
+):
+    settings.browsers = [
+        Browser(name="bad1", group="bad"),
+        Browser(name="fast", group="fast"),
+        Browser(name="slow", group="slow", interval=300),
+        Browser(name="bad2", group="bad"),
+    ]
+    bad1, fast, slow, bad2 = (FakeACISBrowser(payload=master_hearing) for _ in range(4))
+    service = CaseService(
+        {"bad1": bad1, "fast": fast, "slow": slow, "bad2": bad2}, settings, clock=clock
+    )
+    await service.get_case("100000000", VE, usage=usage)  # bad1
+    fast.error = CAPTCHA
+    await service.get_case("100000001", VE, usage=usage)  # fast, then slow
+    clock.now += 2 * settings.lookup.captcha_cooldown + 1
+    fast.error = None
+    bad1.error = bad2.error = CAPTCHA
+
+    await service.get_case("100000002", VE, usage=usage)  # bad2, then a retry
+    await service.get_case("100000003", VE, usage=usage)  # bad1, then a retry
+
+    assert sleeps == []
+    assert [len(fast.calls), len(slow.calls)] == [2, 2]
+
+
 async def test_retry_falls_back_to_the_same_group(
     usage, master_hearing, settings, clock
 ):
