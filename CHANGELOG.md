@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.1](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.0...eoir-api-v2.3.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* dispatch to the browser that can start soonest ([#177](https://github.com/sloria/eoir-api/issues/177)) ([a2c734c](https://github.com/sloria/eoir-api/commit/a2c734cc7498d53152836faa5f1d2b164f4fc627))
+
 ## [2.3.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.2.2...eoir-api-v2.3.0) (2026-12-08)
 
 
