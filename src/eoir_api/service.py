@@ -181,8 +181,8 @@ class CaseService:
                 # On a retry, pick a browser from the following, in order:
                 # An untried group
                 slot.group in tried_groups,
-                # the group challenged longest ago
-                self._last_challenged(slot) if exclude else -math.inf,
+                # a group not challenged lately
+                self._last_challenged(slot, now) if exclude else -math.inf,
                 # soonest able to start
                 self._next_start(slot, now),
                 # unlocked
@@ -201,10 +201,25 @@ class CaseService:
             start += slot.interval * (1 + slot.lock.statistics().tasks_waiting)
         return start
 
-    def _last_challenged(self, slot: BrowserSlot) -> float:
-        if slot.group is None:
-            return slot.cooldown_until
-        return max(s.cooldown_until for s in self._slots if s.group == slot.group)
+    def _last_challenged(self, slot: BrowserSlot, now: float) -> float:
+        """Return the latest cooldown end in the slot's group.
+
+        Returns -inf if all ended over a cooldown ago. Such groups rank equal,
+        so a retry goes to whichever can start soonest.
+        """
+        group = (
+            (slot,)
+            if slot.group is None
+            else (s for s in self._slots if s.group == slot.group)
+        )
+        return max(
+            (
+                s.cooldown_until
+                for s in group
+                if now < s.cooldown_until + s.captcha_cooldown
+            ),
+            default=-math.inf,
+        )
 
     async def _lookup(
         self, a_number: str, nationality: Nationality
