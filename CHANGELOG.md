@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.3.2](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.1...eoir-api-v2.3.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* retry on the soonest-starting group not challenged lately ([#179](https://github.com/sloria/eoir-api/issues/179)) ([470eb23](https://github.com/sloria/eoir-api/commit/470eb231e8b4b8f53dbb9f7da53198497dc5afc9))
+
 ## [2.3.1](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.0...eoir-api-v2.3.1) (2026-12-09)
 
 
