@@ -183,12 +183,23 @@ class CaseService:
                 slot.group in tried_groups,
                 # the group challenged longest ago
                 self._last_challenged(slot) if exclude else -math.inf,
+                # soonest able to start
+                self._next_start(slot, now),
                 # unlocked
                 slot.lock.locked(),
                 # least recently used
                 slot.last_started,
             ),
         )
+
+    @staticmethod
+    def _next_start(slot: BrowserSlot, now: float) -> float:
+        """Return an estimated time in seconds when a new request could start a lookup."""
+        start = max(now, slot.last_started + slot.interval)
+        if slot.lock.locked():
+            # lock holder has yet to start: late by up to one interval
+            start += slot.interval * (1 + slot.lock.statistics().tasks_waiting)
+        return start
 
     def _last_challenged(self, slot: BrowserSlot) -> float:
         if slot.group is None:

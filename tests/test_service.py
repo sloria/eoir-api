@@ -326,8 +326,54 @@ async def test_browser_interval_overrides_the_lookup_interval(
 
     for i in range(4):
         await service.get_case(f"10000000{i}", VE, usage=usage)
-    # a, b, then a after its 10 s and b after its 30 s
-    assert sleeps == [10, 20]
+    # a, b, then a twice, 10 s apart
+    assert sleeps == [10, 10]
+
+
+async def test_lookup_skips_a_browser_still_waiting_out_its_interval(
+    usage, browsers, settings, clock, sleeps
+):
+    settings.lookup.interval = 20
+    settings.browsers = [Browser(name="a", interval=170), Browser(name="b")]
+    service = CaseService(browsers, settings, clock=clock)
+    a, b = browsers.values()
+
+    for i in range(4):
+        await service.get_case(f"10000000{i}", VE, usage=usage)
+        clock.now += 20
+    assert sleeps == []
+    assert [len(a.calls), len(b.calls)] == [1, 3]
+
+
+async def test_lookup_queues_on_a_busy_browser_that_will_start_sooner(
+    usage, browsers, settings, clock, monkeypatch
+):
+    settings.browsers = [
+        Browser(name="a", interval=20),
+        Browser(name="b", interval=170),
+    ]
+    service = CaseService(browsers, settings, clock=clock)
+    a, b = browsers.values()
+    sleeping, release = anyio.Event(), anyio.Event()
+
+    async def held_sleep(delay: float) -> None:
+        sleeping.set()
+        await release.wait()
+        clock.now += delay
+
+    monkeypatch.setattr("eoir_api.service.anyio.sleep", held_sleep)
+    for i in range(2):
+        await service.get_case(f"10000000{i}", VE, usage=usage)
+    clock.now += 15
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(lambda: service.get_case("100000002", VE, usage=usage))
+        await sleeping.wait()  # on a, 5 s short of its interval
+        tg.start_soon(lambda: service.get_case("100000003", VE, usage=usage))
+        await anyio.lowlevel.checkpoint()
+        release.set()
+
+    assert [len(a.calls), len(b.calls)] == [3, 1]
 
 
 async def test_browser_captcha_cooldown_overrides_the_lookup_cooldown(
