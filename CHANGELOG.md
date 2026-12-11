@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.3.3](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.2...eoir-api-v2.3.3) (2026-12-11)
+
+
+### Bug Fixes
+
+* **portal:** mute temporary errors rather than coloring them red ([#183](https://github.com/sloria/eoir-api/issues/183)) ([e270b66](https://github.com/sloria/eoir-api/commit/e270b6627772be468e5f517e4665ca02a00608e5))
+
+
+### Dependencies
+
+* update dependency sqlspec to v0.74.3 ([#182](https://github.com/sloria/eoir-api/issues/182)) ([d74bf16](https://github.com/sloria/eoir-api/commit/d74bf164d3c5774f4ac1b3408503b18541698007))
+
 ## [2.3.2](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.1...eoir-api-v2.3.2) (2026-12-09)
 
 
