@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.2.0...eoir-api-client-v1.2.1) (2026-12-11)
+
+
+### Documentation
+
+* remove duplicate return ([#166](https://github.com/sloria/eoir-api/issues/166)) ([7430c56](https://github.com/sloria/eoir-api/commit/7430c56514878b6356e612ff2c8468337c69aad4))
+
 ## [1.2.0](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.1.0...eoir-api-client-v1.2.0) (2026-11-27)
 
 
