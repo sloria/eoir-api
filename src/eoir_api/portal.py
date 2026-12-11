@@ -21,6 +21,7 @@ from eoir_api.settings import Tenant
 from eoir_api.usage import UNCOUNTED, LookupOutcome, TenantUsage
 
 FAILED: set[LookupOutcome] = UNCOUNTED | {"unavailable"}
+TRANSIENT: set[LookupOutcome] = {"captcha", "concurrency_limited"}
 LABELS: dict[LookupOutcome, str] = {
     "ok": "OK",
     "not_found": "Not found",
@@ -47,6 +48,10 @@ def failed(value: LookupOutcome) -> bool:
     return value in FAILED
 
 
+def transient(value: LookupOutcome) -> bool:
+    return value in TRANSIENT
+
+
 def duration(ms: int | None) -> str:
     if ms is None:
         return ""
@@ -57,7 +62,7 @@ def register_filters(engine: JinjaTemplateEngine) -> None:
     engine.engine.filters.update(
         outcome_label=LABELS.__getitem__, duration=duration, number="{:,}".format
     )
-    engine.engine.tests["failed"] = failed
+    engine.engine.tests.update(failed=failed, transient=transient)
 
 
 def login_redirect(request: Request[Any, Any, State], exc: Exception) -> Redirect:
