@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.3...eoir-api-v2.4.0) (2026-12-12)
+
+
+### Features
+
+* **eoir-api-client:** raise NationalityMismatchError when nationality is incorrect ([#186](https://github.com/sloria/eoir-api/issues/186)) ([961f606](https://github.com/sloria/eoir-api/commit/961f6062447d0dc2168cd067acd07024f571d42b))
+
 ## [2.3.3](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.2...eoir-api-v2.3.3) (2026-12-11)
 
 
