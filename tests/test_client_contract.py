@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import httpx2
 import pytest
-from acis_browser import CaptchaError, CaseUnavailableError, UpstreamError
+from acis_browser import (
+    CaptchaError,
+    CaseUnavailableError,
+    InvalidNationalityError,
+    UpstreamError,
+)
 from eoir_api_client import (
     AsyncClient,
     AuthenticationError,
     CaseNotFoundError,
     InvalidRequestError,
+    NationalityMismatchError,
     QuotaExceededError,
     RetryLaterError,
     ServerError,
@@ -72,6 +78,14 @@ async def test_case_not_found(make_client, browser):
         await make_client().lookup(A_NUMBER, "VE")
 
     assert excinfo.value.code == "case_not_found"
+    assert not isinstance(excinfo.value, NationalityMismatchError)
+
+
+async def test_nationality_mismatch(make_client, browser):
+    browser.error = InvalidNationalityError("Invalid nationality code")
+
+    with pytest.raises(NationalityMismatchError):
+        await make_client().lookup(A_NUMBER, "VE")
 
 
 async def test_case_unavailable(make_client, browser):

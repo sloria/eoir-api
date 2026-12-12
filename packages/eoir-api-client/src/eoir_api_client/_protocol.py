@@ -13,6 +13,7 @@ from eoir_api_client.exceptions import (
     CaseNotFoundError,
     CaseUnavailableError,
     InvalidRequestError,
+    NationalityMismatchError,
     QuotaExceededError,
     RetryLaterError,
     ServerError,
@@ -28,8 +29,11 @@ DEFAULT_RETRY_AFTER = 5.0
 _CLIENT_ERRORS: dict[int, type[APIError]] = {
     400: InvalidRequestError,
     401: AuthenticationError,
-    404: CaseNotFoundError,
     422: CaseUnavailableError,
+}
+_NOT_FOUND_ERRORS: dict[str, type[APIError]] = {
+    "case_not_found": CaseNotFoundError,
+    "nationality_mismatch": NationalityMismatchError,
 }
 
 
@@ -64,6 +68,9 @@ def parse_response(response: httpx2.Response) -> LookupResult:
         )
     if status_code >= 500:
         raise ServerError(detail, **meta)
+    if status_code == 404:
+        # A 404 without a known code is not the API's, e.g. a wrong base URL.
+        raise _NOT_FOUND_ERRORS.get(meta["code"], APIError)(detail, **meta)
     raise _CLIENT_ERRORS.get(status_code, APIError)(detail, **meta)
 
 
