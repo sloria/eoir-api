@@ -38,6 +38,10 @@ class CaseNotFoundError(APIError):
     """No case found for that A-Number and nationality."""
 
 
+class NationalityMismatchError(CaseNotFoundError):
+    """A case exists for that A-Number, but not with that nationality."""
+
+
 class CaseUnavailableError(APIError):
     """The case exists but ACIS won't release information for it."""
 

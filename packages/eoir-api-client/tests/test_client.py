@@ -9,12 +9,14 @@ import httpx2
 import pytest
 
 from eoir_api_client import (
+    APIError,
     AsyncClient,
     AuthenticationError,
     CaseNotFoundError,
     CaseUnavailableError,
     Client,
     InvalidRequestError,
+    NationalityMismatchError,
     NetworkError,
     Quota,
     QuotaExceededError,
@@ -136,7 +138,6 @@ async def test_result_carries_quota_and_request_id(make_lookup):
     [
         (400, InvalidRequestError),
         (401, AuthenticationError),
-        (404, CaseNotFoundError),
         (422, CaseUnavailableError),
         (502, ServerError),
     ],
@@ -151,6 +152,31 @@ async def test_error_mapping(make_lookup, status_code, expected):
     assert excinfo.value.detail == "nope"
     assert excinfo.value.quota == QUOTA
     assert len(handler.requests) == 1
+
+
+@pytest.mark.parametrize(
+    ("code", "expected"),
+    [
+        ("case_not_found", CaseNotFoundError),
+        ("nationality_mismatch", NationalityMismatchError),
+    ],
+)
+async def test_not_found_error_follows_the_code(make_lookup, code, expected):
+    response = httpx2.Response(404, json={"detail": "nope", "code": code})
+
+    with pytest.raises(CaseNotFoundError) as excinfo:
+        await make_lookup(sequence(response))("999999999", "VE")
+
+    assert type(excinfo.value) is expected
+    assert excinfo.value.code == code
+
+
+async def test_404_without_a_known_code_is_not_a_missing_case(make_lookup):
+    with pytest.raises(APIError) as excinfo:
+        await make_lookup(sequence(error(404)))("999999999", "VE")
+
+    assert type(excinfo.value) is APIError
+    assert excinfo.value.status_code == 404
 
 
 @pytest.mark.parametrize("status_code", [429, 503])
