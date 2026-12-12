@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.3.0](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.2.0...eoir-api-client-v1.3.0) (2026-12-12)
+
+
+### Features
+
+* **eoir-api-client:** raise NationalityMismatchError when nationality is incorrect ([#186](https://github.com/sloria/eoir-api/issues/186)) ([961f606](https://github.com/sloria/eoir-api/commit/961f6062447d0dc2168cd067acd07024f571d42b))
+
+
+### Documentation
+
+* remove duplicate return ([#166](https://github.com/sloria/eoir-api/issues/166)) ([7430c56](https://github.com/sloria/eoir-api/commit/7430c56514878b6356e612ff2c8468337c69aad4))
+
 ## [1.2.0](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.1.0...eoir-api-client-v1.2.0) (2026-11-27)
 
 
