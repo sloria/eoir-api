@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.4.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.3...eoir-api-v2.4.0) (2026-12-13)
+
+
+### Features
+
+* add per-tenant rate limiting ([#189](https://github.com/sloria/eoir-api/issues/189)) ([54f3b9b](https://github.com/sloria/eoir-api/commit/54f3b9b9bffa07623751d4ee3c644d214bdfe4cb))
+
 ## [2.3.3](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.2...eoir-api-v2.3.3) (2026-12-11)
 
 
