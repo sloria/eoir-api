@@ -49,8 +49,8 @@ class CaseUnavailableError(APIError):
 class RetryLaterError(APIError):
     """Lookups are temporarily unavailable. Wait for ``retry_after`` seconds before retrying.
 
-    ``status_code`` is 429 when too many lookups are pending and 503 when
-    lookups are paused, e.g. after a captcha.
+    ``status_code`` is 429 when too many lookups are pending or the key's rate
+    limit is hit (``code`` is ``"rate_limited"``), and 503 when lookups are paused.
     """
 
     def __init__(self, detail: str, *, retry_after: float, **kwargs: Any) -> None:

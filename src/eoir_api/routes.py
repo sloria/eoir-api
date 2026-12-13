@@ -35,7 +35,7 @@ from litestar.status_codes import (
 from eoir_api.exceptions import (
     BrowserUnavailableError,
     QueueTimeoutError,
-    QuotaExceededError,
+    TenantLimitError,
 )
 from eoir_api.service import Case, CaseService
 from eoir_api.usage import Quota, TenantUsage
@@ -109,7 +109,8 @@ ERROR_RESPONSES = {
     ),
     429: error_spec(
         ErrorResponse,
-        "Too many pending lookups, or daily quota exceeded (`quota_exceeded`)",
+        "Too many pending lookups, too many lookups in a short window "
+        "(`rate_limited`), or daily quota exceeded (`quota_exceeded`)",
     ),
     502: error_spec(ErrorResponse, "ACIS returned an unexpected response"),
     503: error_spec(
@@ -210,11 +211,11 @@ async def fetch_case(
     except CaseUnavailableError as exc:
         logger.info("case.unavailable")
         raise UnprocessableContentException(str(exc)) from exc
-    except QuotaExceededError as exc:
+    except TenantLimitError as exc:
         raise TooManyRequestsException(
-            "Daily quota exceeded",
+            str(exc),
             headers=retry_after_header(exc.retry_after),
-            extra={"code": "quota_exceeded"},
+            extra={"code": exc.code},
         ) from exc
     except QueueTimeoutError as exc:
         if exc.max_concurrency is not None:

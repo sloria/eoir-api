@@ -9,6 +9,8 @@ key = { env = "API_KEY" }
 # quota_per_day = 2000
 # Concurrent lookups allowed before 429 (>= 1). Omit for no cap.
 # max_concurrency = 5
+# Lookups allowed per rolling `window` seconds. Omit for no limit.
+# rate_limit = { limit = 60, window = 600 }
 
 # Tenant portal at /portal. Remove this section to disable it.
 [portal]

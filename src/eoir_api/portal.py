@@ -32,6 +32,7 @@ LABELS: dict[LookupOutcome, str] = {
     "quota_exceeded": "Quota exceeded",
     "concurrency_limited": "Too many concurrent lookups",
     "queue_full": "Too many pending lookups",
+    "rate_limited": "Rate limited",
 }
 OUTCOME_FILTERS: dict[str, tuple[str, set[LookupOutcome]]] = {
     "failed": ("Failed", FAILED),

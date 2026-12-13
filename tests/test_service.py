@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import datetime as dt
 
 import anyio
@@ -9,9 +10,13 @@ import pytest
 from acis_browser import CaptchaError
 from acis_core.nationalities import resolve
 
-from eoir_api.exceptions import BrowserUnavailableError, QueueTimeoutError
+from eoir_api.exceptions import (
+    BrowserUnavailableError,
+    QueueTimeoutError,
+    RateLimitedError,
+)
 from eoir_api.service import CaseService
-from eoir_api.settings import Browser, Proxy, Secret, Tenant
+from eoir_api.settings import Browser, Proxy, RateLimit, Secret, Tenant
 from eoir_api.usage import TenantUsage
 
 from .conftest import FakeACISBrowser, lookup_rows
@@ -212,6 +217,84 @@ async def test_cache_hit_is_served_to_a_tenant_at_max_concurrency(
         release.set()
 
     assert result.cached is True
+
+
+##### Tenant rate limit #####
+
+
+def rate_limited(usage_service, limit: int) -> TenantUsage:
+    tenant = Tenant(
+        name="bursty",
+        key=Secret("bursty-test-secret"),
+        rate_limit=RateLimit(limit=limit, window=600),
+    )
+    return TenantUsage(usage_service, tenant)
+
+
+async def test_concurrent_requests_admit_exactly_the_rate_limit(
+    usage_service, service, browser, settings, monkeypatch
+):
+    limit, requests = 3, 12
+    settings.lookup.max_queue_wait = 3600
+    usage = rate_limited(usage_service, limit)
+    _, release = hold_lookups(browser)
+    decided = 0
+    all_decided = anyio.Event()
+    check_rate = service._check_rate
+
+    async def counted_check_rate(usage: TenantUsage) -> None:
+        nonlocal decided
+        try:
+            await check_rate(usage)
+        finally:
+            decided += 1
+            if decided == requests:
+                all_decided.set()
+
+    monkeypatch.setattr(service, "_check_rate", counted_check_rate)
+
+    async def request(n: int) -> None:
+        with contextlib.suppress(RateLimitedError):
+            await service.get_case(f"1000000{n:02}", VE, usage=usage)
+
+    with anyio.fail_after(5):
+        async with anyio.create_task_group() as tg:
+            for n in range(requests):
+                tg.start_soon(request, n)
+            # Hold every admitted lookup in flight until all requests are decided
+            await all_decided.wait()
+            release.set()
+
+    rows = await lookup_rows(usage_service)
+    assert sorted(r.outcome for r in rows) == ["ok"] * limit + ["rate_limited"] * (
+        requests - limit
+    )
+
+
+async def test_rate_limit_counts_a_lookup_until_it_is_recorded(
+    usage_service, service, browser, monkeypatch
+):
+    usage = rate_limited(usage_service, limit=1)
+    record = usage_service.record
+    recording, release = anyio.Event(), anyio.Event()
+
+    async def slow_record(**kwargs):
+        recording.set()
+        await release.wait()
+        await record(**kwargs)
+
+    monkeypatch.setattr(usage_service, "record", slow_record)
+
+    async def first() -> None:
+        await service.get_case(A_NUMBER, VE, usage=usage)
+
+    async with anyio.create_task_group() as tg:
+        tg.start_soon(first)
+        await recording.wait()
+        monkeypatch.setattr(usage_service, "record", record)
+        with pytest.raises(RateLimitedError):
+            await service.get_case("100000001", VE, usage=usage)
+        release.set()
 
 
 ##### Browser dispatch #####
