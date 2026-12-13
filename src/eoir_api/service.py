@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import datetime as dt  # noqa: TC003
+import datetime as dt
 import math
 import time
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Mapping  # noqa: TC003
 from dataclasses import dataclass, field
 from typing import Annotated, Any, Protocol, cast
@@ -28,10 +28,11 @@ from eoir_api.exceptions import (
     BrowserUnavailableError,
     QueueTimeoutError,
     QuotaExceededError,
+    RateLimitedError,
 )
 from eoir_api.lib.cache import TTLCache
 from eoir_api.settings import Browser, Settings
-from eoir_api.usage import LookupOutcome, TenantUsage
+from eoir_api.usage import LookupOutcome, TenantUsage, seconds_until
 
 logger = structlog.get_logger()
 
@@ -111,6 +112,9 @@ class CaseService:
     avg_lookup_seconds: float = field(default=10.0, init=False)
     _pending: int = field(default=0, init=False)
     _tenant_pending: Counter[str] = field(default_factory=Counter, init=False)
+    _admission_locks: defaultdict[str, anyio.Lock] = field(
+        default_factory=lambda: defaultdict(anyio.Lock), init=False
+    )
 
     def __post_init__(self) -> None:
         # Not a dataclass field: msgspec resolves field annotations when Litestar
@@ -281,36 +285,31 @@ class CaseService:
         await usage.record(outcome="quota_exceeded", cached=False)
         raise QuotaExceededError("Daily quota exceeded", retry_after=retry_after)
 
-    async def get_case(
-        self,
-        a_number: str,
-        nationality: Nationality,
-        *,
-        usage: TenantUsage,
-        refresh: bool = False,
-    ) -> Case:
-        """Return the case for an A-Number and nationality, recording the lookup.
+    async def _check_rate(self, usage: TenantUsage) -> None:
+        tenant = usage.tenant
+        rate_limit = tenant.rate_limit
+        if rate_limit is None:
+            return
+        pending = self._tenant_pending[tenant.name]
+        window = dt.timedelta(seconds=rate_limit.window)
+        rate = await usage.rate_usage(window)
+        if rate.used + pending < rate_limit.limit:
+            return
+        if rate.ages_out_at is None:
+            # Only in-flight lookups: they free up a window after they finish
+            retry_after = rate_limit.window
+        else:
+            retry_after = seconds_until(rate.ages_out_at)
+        logger.info("lookup.rate_limited", retry_after=retry_after)
+        await usage.record(outcome="rate_limited", cached=False)
+        raise RateLimitedError(
+            "Rate limit exceeded. Retry later.", retry_after=retry_after
+        )
 
-        Raises ``QuotaExceededError`` if the tenant is out of quota,
-        ``QueueTimeoutError`` if the tenant is at its concurrency cap or the request
-        would wait too long and
-        ``BrowserUnavailableError`` if every browser is in a captcha cooldown.
-        """
-        key = (a_number, nationality.code)
-        if not refresh:
-            entry = self._cache.get(key)
-            if entry is not None:
-                logger.debug("lookup.cache_hit")
-                await usage.record(outcome="ok", cached=True)
-                return Case(
-                    a_number=a_number,
-                    nationality=nationality,
-                    retrieved_at=entry.stored_at,
-                    cached=True,
-                    acis=entry.value,
-                )
-
+    async def _admit(self, usage: TenantUsage) -> None:
+        """Check every limit, then count the lookup as pending."""
         await self._check_quota(usage)
+        await self._check_rate(usage)
         tenant = usage.tenant
         max_concurrency = tenant.max_concurrency
         if (
@@ -333,9 +332,44 @@ class CaseService:
                 f"Estimated wait {wait:.0f}s exceeds "
                 f"{self.settings.lookup.max_queue_wait}s; retry shortly"
             )
-
         self._pending += 1
         self._tenant_pending[tenant.name] += 1
+
+    async def get_case(
+        self,
+        a_number: str,
+        nationality: Nationality,
+        *,
+        usage: TenantUsage,
+        refresh: bool = False,
+    ) -> Case:
+        """Return the case for an A-Number and nationality, recording the lookup.
+
+        Raises ``QuotaExceededError`` if the tenant is out of quota,
+        ``RateLimitedError`` if the tenant is over its rate limit,
+        ``QueueTimeoutError`` if the tenant is at its concurrency cap or the request
+        would wait too long and
+        ``BrowserUnavailableError`` if every browser is in a captcha cooldown.
+        """
+        key = (a_number, nationality.code)
+        if not refresh:
+            entry = self._cache.get(key)
+            if entry is not None:
+                logger.debug("lookup.cache_hit")
+                await usage.record(outcome="ok", cached=True)
+                return Case(
+                    a_number=a_number,
+                    nationality=nationality,
+                    retrieved_at=entry.stored_at,
+                    cached=True,
+                    acis=entry.value,
+                )
+
+        tenant = usage.tenant
+        # One admission at a time per tenant, so each request's limit checks see
+        # the lookups admitted before it
+        async with self._admission_locks[tenant.name]:
+            await self._admit(usage)
         started = self.clock()
         outcome: LookupOutcome = "upstream_error"
         logger.info("lookup.start", pending=self._pending)
@@ -362,13 +396,17 @@ class CaseService:
             )
             raise
         finally:
-            self._pending -= 1
-            self._tenant_pending[tenant.name] -= 1
-            await usage.record(
-                outcome=outcome,
-                cached=False,
-                duration_ms=round((self.clock() - started) * 1000),
-            )
+            # Record before releasing the pending slot so the lookup is never
+            # missing from the rate limit's count
+            try:
+                await usage.record(
+                    outcome=outcome,
+                    cached=False,
+                    duration_ms=round((self.clock() - started) * 1000),
+                )
+            finally:
+                self._pending -= 1
+                self._tenant_pending[tenant.name] -= 1
 
         logger.info(
             "lookup.success",

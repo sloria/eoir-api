@@ -5,7 +5,10 @@ import datetime as dt
 import pytest
 from acis_browser import CaptchaError, CaseNotFoundError, UpstreamError
 
-from .conftest import NOW, OWNER, lookup, lookup_rows, seed
+from eoir_api.settings import RateLimit
+from eoir_api.usage import REJECTED
+
+from .conftest import BODY, METERED, NOW, OWNER, lookup, lookup_rows, seed
 
 pytestmark = pytest.mark.anyio
 
@@ -115,6 +118,109 @@ async def test_quota_is_per_tenant(client, usage_service):
     response = await lookup(client)
     assert response.status_code == 200
     assert response.headers["X-RateLimit-Remaining"] == "4"
+
+
+##### Rate limit #####
+
+
+def set_rate_limit(settings, tenant, *, limit, window=600):
+    [config] = [t for t in settings.tenants if t.name == tenant]
+    config.rate_limit = RateLimit(limit=limit, window=window)
+
+
+def minutes(*values):
+    return [dt.timedelta(minutes=m) for m in values]
+
+
+def refresh(n):
+    return {**BODY, "a_number": f"10000000{n}", "refresh": True}
+
+
+async def test_lookup_at_rate_limit_returns_429_with_retry_after(
+    client, settings, usage_service, browser
+):
+    set_rate_limit(settings, "owner", limit=3)
+    await seed(usage_service, *minutes(9, 5, 1), tenant="owner")
+    response = await lookup(client, headers=OWNER)
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    assert response.json()["detail"] == "Rate limit exceeded. Retry later."
+    # The oldest lookup, 9 minutes ago, leaves the 10-minute window in 60s
+    assert response.headers["Retry-After"] == "60"
+    assert browser.calls == []
+    assert (await lookup_rows(usage_service))[-1].outcome == "rate_limited"
+
+
+async def test_rate_limit_window_rolls_as_old_lookups_age_out(
+    client, settings, usage_service, time_machine
+):
+    set_rate_limit(settings, "owner", limit=3)
+    await seed(usage_service, *minutes(9, 5, 1), tenant="owner")
+    time_machine.move_to(NOW + dt.timedelta(seconds=59), tick=False)
+    response = await lookup(client, headers=OWNER)
+    assert response.status_code == 429
+    assert response.headers["Retry-After"] == "1"
+    time_machine.move_to(NOW + dt.timedelta(seconds=60), tick=False)
+    assert (await lookup(client, headers=OWNER)).status_code == 200
+
+
+async def test_failed_attempts_count_toward_rate_limit_but_not_quota(
+    client, settings, usage_service, browser
+):
+    set_rate_limit(settings, "metered", limit=2)
+    browser.error = CaptchaError("rejected", reason=CaptchaError.Reason.NO_RESPONSE)
+    assert (await lookup(client)).status_code == 503
+    browser.error = UpstreamError("ACIS returned HTTP 500")
+    assert (await lookup(client)).status_code == 502
+    browser.error = None
+    response = await lookup(client)
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    assert response.headers["X-RateLimit-Remaining"] == "5"
+    assert [r.outcome for r in await lookup_rows(usage_service)] == [
+        "captcha",
+        "upstream_error",
+        "rate_limited",
+    ]
+
+
+async def test_cache_hits_and_rejections_do_not_count_toward_rate_limit(
+    client, settings, usage_service
+):
+    set_rate_limit(settings, "owner", limit=2)
+    for outcome in REJECTED:
+        await seed(usage_service, *minutes(1, 1), tenant="owner", outcome=outcome)
+    await seed(usage_service, *minutes(1, 1), tenant="owner", cached=True)
+    for _ in range(3):
+        assert (await lookup(client, headers=OWNER)).status_code == 200
+    assert (await lookup(client, headers=OWNER)).json()["cached"] is True
+    assert (await lookup(client, OWNER, refresh(1))).status_code == 200
+    assert (await lookup(client, OWNER, refresh(2))).status_code == 429
+
+
+async def test_quota_is_checked_before_rate_limit(client, settings, usage_service):
+    set_rate_limit(settings, "metered", limit=5)
+    await seed(usage_service, *minutes(5, 4, 3, 2, 1))
+    response = await lookup(client)
+    assert response.json()["code"] == "quota_exceeded"
+
+
+async def test_rate_limit_counts_in_flight_lookups(client, settings, service):
+    set_rate_limit(settings, "owner", limit=2)
+    service._tenant_pending["owner"] = 2
+    response = await lookup(client, headers=OWNER)
+    assert response.status_code == 429
+    assert response.json()["code"] == "rate_limited"
+    # Nothing has finished yet, so a slot frees up a whole window from now
+    assert response.headers["Retry-After"] == "600"
+
+
+async def test_rate_limit_is_per_tenant(client, settings, usage_service):
+    set_rate_limit(settings, "owner", limit=2)
+    set_rate_limit(settings, "metered", limit=2)
+    await seed(usage_service, *minutes(2, 1), tenant="owner")
+    assert (await lookup(client, METERED, refresh(1))).status_code == 200
+    assert (await lookup(client, OWNER, refresh(2))).status_code == 429
 
 
 ##### Recording #####

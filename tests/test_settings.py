@@ -10,6 +10,7 @@ import pytest
 from eoir_api.exceptions import ConfigurationError
 from eoir_api.settings import (
     CONFIG_ENV_VAR,
+    RateLimit,
     Settings,
     find_config,
 )
@@ -35,6 +36,7 @@ def test_load_minimal_config_uses_defaults(write_config):
     assert tenant.name == "owner"
     assert tenant.key == "owner-test-secret"
     assert tenant.quota_per_day is None
+    assert tenant.rate_limit is None
     assert settings.server.port == 8001
     assert settings.lookup.attempts == 1
     assert [b.name for b in settings.browsers] == ["default"]
@@ -52,6 +54,7 @@ key = "owner-test-secret"
 name = "metered"
 key = "metered-test-secret"
 quota_per_day = 2000
+rate_limit = { limit = 60, window = 600 }
 
 [lookup]
 interval = 5
@@ -68,6 +71,7 @@ proxy = { server = "socks5://host-a:1081", username = "u", password = "p" }
         ("owner", None),
         ("metered", 2000),
     ]
+    assert settings.tenants[1].rate_limit == RateLimit(limit=60, window=600)
     assert settings.lookup.interval == 5
     proxied = settings.browsers[1]
     assert proxied.name == "proxied-1"
@@ -198,6 +202,8 @@ def test_load_rejects_names_unsafe_as_directory(write_config, name):
         'tenants = [{ name = "a", key = "" }]',
         'tenants = [{ name = "a", key = "owner-test-secret", quota_per_day = 0 }]',
         'tenants = [{ name = "a", key = "owner-test-secret", max_concurrency = 0 }]',
+        'tenants = [{ name = "a", key = "owner-test-secret", rate_limit = { limit = 0, window = 60 } }]',
+        'tenants = [{ name = "a", key = "owner-test-secret", rate_limit = { limit = 1, window = 0 } }]',
         'tenants = [{ name = "a/b", key = "owner-test-secret" }]',
         TENANT + "\n[lookup]\nattempts = 0",
         TENANT + "\n[lookup]\nmax_browsers = 0",

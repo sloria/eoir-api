@@ -100,11 +100,19 @@ class Browser(_Base):
     captcha_cooldown: Seconds | None = None
 
 
+class RateLimit(_Base):
+    limit: Annotated[int, msgspec.Meta(ge=1)]
+    """Lookups allowed per ``window``."""
+    window: Annotated[int, msgspec.Meta(ge=1)]
+    """Window length in seconds."""
+
+
 class Tenant(_Base):
     name: SafeName
     key: Secret
     quota_per_day: Annotated[int, msgspec.Meta(ge=1)] | None = None
     max_concurrency: Annotated[int, msgspec.Meta(ge=1)] | None = None
+    rate_limit: RateLimit | None = None
 
     def __post_init__(self) -> None:
         if len(self.key) < MIN_KEY_LENGTH:

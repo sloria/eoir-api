@@ -29,15 +29,19 @@ LookupOutcome = Literal[
     "quota_exceeded",
     "concurrency_limited",
     "queue_full",
+    "rate_limited",
 ]
 
-UNCOUNTED: set[LookupOutcome] = {
-    "captcha",
-    "upstream_error",
+REJECTED: set[LookupOutcome] = {
     "quota_exceeded",
     "concurrency_limited",
     "queue_full",
+    "rate_limited",
 }
+"""Requests turned away by a tenant or queue limit."""
+
+UNCOUNTED: set[LookupOutcome] = {"captcha", "upstream_error", *REJECTED}
+"""Outcomes that don't count against the daily quota."""
 
 queries = SQLFileLoader()
 queries.load_sql(Path(__file__).parent / "sql" / "usage.sql")
@@ -51,6 +55,11 @@ class LookupItem(msgspec.Struct):
     request_id: str | None
 
 
+def seconds_until(ts: dt.datetime) -> int:
+    """Return whole seconds until ``ts``, at least 1."""
+    return max(1, math.ceil((ts - dt.datetime.now(dt.UTC)).total_seconds()))
+
+
 class Quota(msgspec.Struct):
     limit: int
     remaining: int
@@ -58,9 +67,14 @@ class Quota(msgspec.Struct):
 
     def reset_in(self) -> int:
         """Return whole seconds until ``reset_at``."""
-        return max(
-            1, math.ceil((self.reset_at - dt.datetime.now(dt.UTC)).total_seconds())
-        )
+        return seconds_until(self.reset_at)
+
+
+class WindowUsage(msgspec.Struct):
+    used: int
+    """Counted lookups in the window."""
+    ages_out_at: dt.datetime | None
+    """When the oldest of them leaves the window."""
 
 
 class UsageSummary(msgspec.Struct):
@@ -231,21 +245,33 @@ class TenantUsage:
             return None
         return (await self.summary()).quota
 
+    async def _window_usage(
+        self, window: dt.timedelta, uncounted: set[LookupOutcome]
+    ) -> WindowUsage:
+        since = dt.datetime.now(dt.UTC) - window
+        rows = await self.service.outcomes_since(self.tenant.name, since)
+        counted_rows = [r for r in rows if r.outcome not in uncounted]
+        oldest = min((r.oldest for r in counted_rows), default=None)
+        return WindowUsage(
+            used=sum(r.count for r in counted_rows),
+            ages_out_at=oldest + window if oldest else None,
+        )
+
     async def summary(self) -> UsageSummary:
-        now = dt.datetime.now(dt.UTC)
-        rows = await self.service.outcomes_since(self.tenant.name, now - QUOTA_WINDOW)
-        counted_rows = [r for r in rows if r.outcome not in UNCOUNTED]
-        used = sum(r.count for r in counted_rows)
+        usage = await self._window_usage(QUOTA_WINDOW, UNCOUNTED)
         limit = self.tenant.quota_per_day
         quota = None
         if limit is not None:
-            oldest = min((r.oldest for r in counted_rows), default=None)
             quota = Quota(
                 limit=limit,
-                remaining=max(0, limit - used),
-                reset_at=oldest + QUOTA_WINDOW if oldest else now,
+                remaining=max(0, limit - usage.used),
+                reset_at=usage.ages_out_at or dt.datetime.now(dt.UTC),
             )
-        return UsageSummary(quota=quota, used=used)
+        return UsageSummary(quota=quota, used=usage.used)
+
+    async def rate_usage(self, window: dt.timedelta) -> WindowUsage:
+        """Return the lookups counting against the rate limit in the last ``window``."""
+        return await self._window_usage(window, REJECTED)
 
     async def lookups(
         self,

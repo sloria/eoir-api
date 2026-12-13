@@ -22,9 +22,24 @@ class BrowserUnavailableError(EOIRAPIError):
         self.retry_after = retry_after
 
 
-class QuotaExceededError(EOIRAPIError):
-    """Raised when a tenant has used up its lookup quota."""
+class TenantLimitError(EOIRAPIError):
+    """Base class for a tenant going over one of its limits."""
+
+    code: str
+    """The ``code`` in the 429 response."""
 
     def __init__(self, message: str, *, retry_after: float) -> None:
         super().__init__(message)
         self.retry_after = retry_after
+
+
+class QuotaExceededError(TenantLimitError):
+    """Raised when a tenant has used up its lookup quota."""
+
+    code = "quota_exceeded"
+
+
+class RateLimitedError(TenantLimitError):
+    """Raised when a tenant has hit its rate limit."""
+
+    code = "rate_limited"

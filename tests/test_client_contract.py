@@ -22,6 +22,8 @@ from eoir_api_client import (
 )
 from eoir_api_client import CaseUnavailableError as ClientCaseUnavailableError
 
+from eoir_api.settings import RateLimit
+
 from .conftest import METERED, NOW
 
 pytestmark = pytest.mark.anyio
@@ -117,6 +119,19 @@ async def test_quota_exceeded(make_client):
 
     assert excinfo.value.quota.remaining == 0
     assert excinfo.value.quota.reset_at > NOW
+
+
+async def test_rate_limited(make_client, settings):
+    settings.tenants[1].rate_limit = RateLimit(limit=1, window=600)
+    client = make_client()
+    await client.lookup(A_NUMBER, "VE")
+
+    with pytest.raises(RetryLaterError) as excinfo:
+        await client.lookup(A_NUMBER, "VE", refresh=True)
+
+    assert excinfo.value.status_code == 429
+    assert excinfo.value.code == "rate_limited"
+    assert excinfo.value.retry_after == 600
 
 
 async def test_upstream_error(make_client, browser):

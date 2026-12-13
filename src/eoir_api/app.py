@@ -153,11 +153,13 @@ Lookups run against a slow upstream. `429` and `503` responses are expected in n
 
 **Always honor `Retry-After`.** Wait at least that long before sending the request again.
 
-A `429` usually means too many lookups are pending, and the wait is typically seconds. If `code` is `quota_exceeded`, your daily quota is used up, and the wait can be hours. A `503` means lookups are temporarily unavailable, and the wait can be seconds to minutes.
+A `429` usually means too many lookups are pending, and the wait is typically seconds. If `code` is `rate_limited`, your key sent too many lookups in a short window, and the wait can be minutes. If `code` is `quota_exceeded`, your daily quota is used up, and the wait can be hours. A `503` means lookups are temporarily unavailable, and the wait can be seconds to minutes.
 
 ## Quota
 
 Your key has a quota over a rolling 24-hour window. Check your usage in the [API Portal](/portal).
+
+Your key may also have a rate limit over a short rolling window. Every lookup that isn't served from cache counts toward it, including lookups in progress and ones that fail with a `502` or `503`. Requests rejected with a `429` don't count.
 
 ## Errors
 
