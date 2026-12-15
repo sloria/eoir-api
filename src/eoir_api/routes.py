@@ -38,7 +38,7 @@ from eoir_api.exceptions import (
     TenantLimitError,
 )
 from eoir_api.service import Case, CaseService
-from eoir_api.usage import Quota, TenantUsage
+from eoir_api.usage import TenantUsage
 
 logger = structlog.get_logger()
 
@@ -129,9 +129,13 @@ def retry_after_header(seconds: float) -> dict[str, str]:
     return {"Retry-After": str(max(1, round(seconds)))}
 
 
-def rate_limit_headers(quota: Quota | None) -> dict[str, str]:
+async def quota_headers(usage: TenantUsage) -> dict[str, str]:
+    quota = await usage.quota()
     if quota is None:
         return {}
+    logger.info(
+        "lookup.quota", quota_limit=quota.limit, quota_remaining=quota.remaining
+    )
     return {
         "X-RateLimit-Limit": str(quota.limit),
         "X-RateLimit-Remaining": str(quota.remaining),
@@ -172,12 +176,9 @@ async def lookup_case(
     try:
         case = await fetch_case(service, usage, data)
     except HTTPException as exc:
-        exc.headers = {
-            **(exc.headers or {}),
-            **rate_limit_headers(await usage.quota()),
-        }
+        exc.headers = {**(exc.headers or {}), **await quota_headers(usage)}
         raise
-    return Response(case, headers=rate_limit_headers(await usage.quota()))
+    return Response(case, headers=await quota_headers(usage))
 
 
 async def fetch_case(
