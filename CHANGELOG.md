@@ -1,5 +1,18 @@
 # Changelog
 
+## [2.4.1](https://github.com/sloria/eoir-api/compare/eoir-api-v2.4.0...eoir-api-v2.4.1) (2026-12-15)
+
+
+### Bug Fixes
+
+* log quotas ([#195](https://github.com/sloria/eoir-api/issues/195)) ([fef5439](https://github.com/sloria/eoir-api/commit/fef5439a6173772e629312df6866f33ee8243963))
+
+
+### Dependencies
+
+* lock file maintenance ([#193](https://github.com/sloria/eoir-api/issues/193)) ([2beea9c](https://github.com/sloria/eoir-api/commit/2beea9c0503b825088ed76ab3c59aa5894d541cf))
+* update dependency sqlspec to v0.75.0 ([#192](https://github.com/sloria/eoir-api/issues/192)) ([44b9d58](https://github.com/sloria/eoir-api/commit/44b9d582e685a2a65054e3ba00c8bed23cfc2608))
+
 ## [2.4.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.3.3...eoir-api-v2.4.0) (2026-12-13)
 
 
