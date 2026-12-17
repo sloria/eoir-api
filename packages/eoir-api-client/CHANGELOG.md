@@ -1,5 +1,17 @@
 # Changelog
 
+## [2.0.0](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.3.0...eoir-api-client-v2.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove response cache ([#201](https://github.com/sloria/eoir-api/issues/201))
+
+### Features
+
+* add per-tenant rate limiting ([#189](https://github.com/sloria/eoir-api/issues/189)) ([54f3b9b](https://github.com/sloria/eoir-api/commit/54f3b9b9bffa07623751d4ee3c644d214bdfe4cb))
+* remove response cache ([#201](https://github.com/sloria/eoir-api/issues/201)) ([866b4c1](https://github.com/sloria/eoir-api/commit/866b4c180cd327af146d160a73a46c5b579cb2b0))
+
 ## [1.3.0](https://github.com/sloria/eoir-api/compare/eoir-api-client-v1.2.0...eoir-api-client-v1.3.0) (2026-12-12)
 
 
