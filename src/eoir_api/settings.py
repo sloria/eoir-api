@@ -53,7 +53,6 @@ class Lookup(_Base):
     attempts: Annotated[int, msgspec.Meta(ge=1)] = 1
     max_browsers: Annotated[int, msgspec.Meta(ge=1)] = 2
     captcha_cooldown: Seconds = 300
-    cache_ttl: Seconds = 3 * 60 * 60
     max_queue_wait: Seconds = 30
     intercept: bool = False
 

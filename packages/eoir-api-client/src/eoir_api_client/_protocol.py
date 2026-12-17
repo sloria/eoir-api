@@ -51,7 +51,6 @@ def parse_response(response: httpx2.Response) -> LookupResult:
             a_number=data["a_number"],
             nationality=Nationality(code=nationality["code"], name=nationality["name"]),
             retrieved_at=dt.datetime.fromisoformat(data["retrieved_at"]),
-            cached=data["cached"],
             acis=data["acis"],
             **meta,
         )

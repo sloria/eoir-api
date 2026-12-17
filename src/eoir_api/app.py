@@ -159,16 +159,12 @@ A `429` usually means too many lookups are pending, and the wait is typically se
 
 Your key has a quota over a rolling 24-hour window. Check your usage in the [API Portal](/portal).
 
-Your key may also have a rate limit over a short rolling window. Every lookup that isn't served from cache counts toward it, including lookups in progress and ones that fail with a `502` or `503`. Requests rejected with a `429` don't count.
+Your key may also have a rate limit over a short rolling window. Every lookup counts toward it, including lookups in progress and ones that fail with a `502` or `503`. Requests rejected with a `429` don't count.
 
 ## Errors
 
 Errors are [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problems,
 sent as `application/problem+json` with `status`, `title` and `detail`. Some also have a `code`.
-
-## Caching
-
-Successful lookups are cached for 3 hours. Check `cached` and `retrieved_at` in the response. Set `refresh` to `true` to force a fresh lookup, which counts against quota.
 
 ## Python client
 

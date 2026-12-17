@@ -28,7 +28,7 @@ async def test_schema_documents_lookup_body(client):
     body = spec["paths"]["/cases/lookup"]["post"]["requestBody"]["content"]
     ref = body["application/json"]["schema"]["$ref"].rsplit("/", 1)[-1]
     schema = spec["components"]["schemas"][ref]
-    assert set(schema["properties"]) == {"a_number", "nationality", "refresh"}
+    assert set(schema["properties"]) == {"a_number", "nationality"}
     assert set(schema["required"]) == {"a_number", "nationality"}
 
 

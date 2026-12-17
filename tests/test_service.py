@@ -34,83 +34,39 @@ def usage(usage_service) -> TenantUsage:
     )
 
 
-##### Cache #####
+##### Lookup #####
 
 
-async def test_second_call_is_served_from_cache(usage, service, browser):
-    first = await service.get_case(A_NUMBER, VE, usage=usage)
-    second = await service.get_case(A_NUMBER, VE, usage=usage)
-
-    assert first.cached is False
-    assert second.cached is True
-    # The browser was only driven once.
-    assert browser.calls == [(A_NUMBER, "VE", "VENEZUELA")]
-
-
-async def test_cache_hit_does_not_refresh_retrieved_at(usage, service, time_machine):
+async def test_retrieved_at_is_when_each_lookup_ran(usage, service, time_machine):
     first = await service.get_case(A_NUMBER, VE, usage=usage)
     time_machine.move_to(dt.datetime(2026, 7, 25, 12, 30, tzinfo=dt.UTC), tick=False)
     second = await service.get_case(A_NUMBER, VE, usage=usage)
 
-    assert second.retrieved_at == first.retrieved_at
-    assert second.retrieved_at == dt.datetime(2026, 7, 25, 12, 0, tzinfo=dt.UTC)
+    assert first.retrieved_at == dt.datetime(2026, 7, 25, 12, 0, tzinfo=dt.UTC)
+    assert second.retrieved_at == dt.datetime(2026, 7, 25, 12, 30, tzinfo=dt.UTC)
 
 
-async def test_cache_expires(usage, service, browser, time_machine, settings):
-    await service.get_case(A_NUMBER, VE, usage=usage)
-    time_machine.move_to(
-        dt.datetime(2026, 7, 25, 12, 0, tzinfo=dt.UTC)
-        + dt.timedelta(seconds=settings.lookup.cache_ttl + 1),
-        tick=False,
-    )
-    result = await service.get_case(A_NUMBER, VE, usage=usage)
-
-    assert result.cached is False
-    assert len(browser.calls) == 2
-
-
-async def test_refresh_bypasses_cache(usage, service, browser):
-    await service.get_case(A_NUMBER, VE, usage=usage)
-    result = await service.get_case(A_NUMBER, VE, usage=usage, refresh=True)
-
-    assert result.cached is False
-    assert len(browser.calls) == 2
-
-
-async def test_cache_is_keyed_on_nationality(usage, service, browser):
-    await service.get_case(A_NUMBER, VE, usage=usage)
-    await service.get_case(A_NUMBER, resolve("MX"), usage=usage)
-    assert browser.calls == [
-        (A_NUMBER, "VE", "VENEZUELA"),
-        (A_NUMBER, "MX", "MEXICO"),
-    ]
-
-
-async def test_failures_are_not_cached(usage, service, browser):
+async def test_lookup_succeeds_after_a_failure(usage, service, browser):
     browser.error = CaptchaError("boom", reason=CaptchaError.Reason.NO_RESPONSE)
     with pytest.raises(CaptchaError):
         await service.get_case(A_NUMBER, VE, usage=usage)
 
     browser.error = None
     result = await service.get_case(A_NUMBER, VE, usage=usage)
-    assert result.cached is False
+    assert result.a_number == A_NUMBER
     assert len(browser.calls) == 2
 
 
-async def test_lookup_is_cached_even_if_recording_fails(
-    usage, service, browser, monkeypatch
+async def test_recording_failure_fails_the_request_and_releases_pending(
+    usage, service, monkeypatch
 ):
     async def fail(**kwargs):
         raise RuntimeError("db down")
 
-    with monkeypatch.context() as m:
-        m.setattr(usage.service, "record", fail)
-        with pytest.raises(RuntimeError):
-            await service.get_case(A_NUMBER, VE, usage=usage)
-
-    result = await service.get_case(A_NUMBER, VE, usage=usage)
-    assert result.cached is True
-    assert len(browser.calls) == 1
+    monkeypatch.setattr(usage.service, "record", fail)
+    with pytest.raises(RuntimeError):
+        await service.get_case(A_NUMBER, VE, usage=usage)
+    assert service.pending == 0
 
 
 async def test_cancelled_lookup_is_not_recorded_as_ok(
@@ -147,15 +103,7 @@ async def test_queue_guard_allows_a_short_queue(usage, service):
     service._pending = 2  # 24s, well under the limit
 
     result = await service.get_case(A_NUMBER, VE, usage=usage)
-    assert result.cached is False
-
-
-async def test_cache_hits_skip_the_queue_guard(usage, service):
-    await service.get_case(A_NUMBER, VE, usage=usage)
-
-    service._pending = 100
-    result = await service.get_case(A_NUMBER, VE, usage=usage)
-    assert result.cached is True
+    assert result.a_number == A_NUMBER
 
 
 async def test_pending_is_released_after_a_failure(usage, service, browser):
@@ -198,11 +146,11 @@ async def test_max_concurrency_is_released_after_a_lookup_fails(
 
     browser.error = None
     result = await service.get_case(A_NUMBER, VE, usage=maxed)
-    assert result.cached is False
+    assert result.a_number == A_NUMBER
 
 
-async def test_cache_hit_is_served_to_a_tenant_at_max_concurrency(
-    maxed, service, browser
+async def test_repeat_of_a_lookup_is_rejected_at_max_concurrency(
+    maxed, service, browser, usage_service
 ):
     await service.get_case(A_NUMBER, VE, usage=maxed)
     started, release = hold_lookups(browser)
@@ -213,10 +161,12 @@ async def test_cache_hit_is_served_to_a_tenant_at_max_concurrency(
     async with anyio.create_task_group() as tg:
         tg.start_soon(in_flight)
         await started.wait()
-        result = await service.get_case(A_NUMBER, VE, usage=maxed)
+        with pytest.raises(QueueTimeoutError):
+            await service.get_case(A_NUMBER, VE, usage=maxed)
         release.set()
 
-    assert result.cached is True
+    rows = await lookup_rows(usage_service)
+    assert sorted(r.outcome for r in rows) == ["concurrency_limited", "ok", "ok"]
 
 
 ##### Tenant rate limit #####
@@ -333,7 +283,7 @@ async def test_captcha_retries_on_another_browser(
     a, b = browsers.values()
     a.error = CAPTCHA
     result = await multi_browser_service.get_case(A_NUMBER, VE, usage=usage)
-    assert result.cached is False
+    assert result.a_number == A_NUMBER
     assert len(a.calls) == 1
     assert len(b.calls) == 1
 

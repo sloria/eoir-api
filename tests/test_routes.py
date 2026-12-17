@@ -106,7 +106,7 @@ async def test_auth_is_checked_before_any_lookup(client, browser):
 async def test_auth_is_checked_before_parameter_validation(client):
     response = await lookup(
         client,
-        {"a_number": A_NUMBER, "nationality": "VE", "refresh": "maybe"},
+        {"a_number": 999999999, "nationality": "VE"},
         headers={},
     )
     assert response.status_code == 401
@@ -121,7 +121,6 @@ async def test_lookup_returns_acis_payload(client, master_hearing):
     body = response.json()
     assert body["a_number"] == A_NUMBER
     assert body["nationality"] == {"code": "VE", "name": "VENEZUELA"}
-    assert body["cached"] is False
     assert body["retrieved_at"] == "2026-07-25T12:00:00Z"
     assert body["acis"] == master_hearing
 
@@ -168,9 +167,7 @@ async def test_missing_a_number_returns_400(client):
 
 
 async def test_wrong_field_type_returns_400(client):
-    response = await lookup(
-        client, {"a_number": A_NUMBER, "nationality": "VE", "refresh": "maybe"}
-    )
+    response = await lookup(client, {"a_number": 999999999, "nationality": "VE"})
     assert response.status_code == 400
 
 
@@ -289,19 +286,6 @@ async def test_browser_lost_returns_503(client, browser):
     response = await lookup(client, {"a_number": A_NUMBER, "nationality": "VE"})
     assert response.status_code == 503
     assert "Retry-After" in response.headers
-
-
-async def test_failures_are_never_served_from_cache(client, browser):
-    ok = await lookup(client, {"a_number": A_NUMBER, "nationality": "VE"})
-    assert ok.status_code == 200
-
-    browser.error = CaptchaError("boom", reason=CaptchaError.Reason.NO_REQUEST)
-    failed = await lookup(
-        client,
-        {"a_number": A_NUMBER, "nationality": "VE", "refresh": True},
-    )
-    assert failed.status_code == 503
-    assert "acis" not in failed.json()
 
 
 ##### Admission #####
