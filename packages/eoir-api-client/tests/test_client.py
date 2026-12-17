@@ -30,7 +30,6 @@ CASE = {
     "a_number": "999999999",
     "nationality": {"code": "VE", "name": "VENEZUELA"},
     "retrieved_at": "2026-07-25T12:00:00Z",
-    "cached": False,
     "acis": {"Data": {"AlienName": "DOE, JANE"}},
 }
 QUOTA_HEADERS = {
@@ -97,14 +96,13 @@ async def test_returns_the_case(make_lookup):
     assert result.acis == CASE["acis"]
     assert result.nationality.code == "VE"
     assert result.retrieved_at == dt.datetime(2026, 7, 25, 12, 0, tzinfo=dt.UTC)
-    assert result.cached is False
     assert result.quota is None
 
 
 async def test_sends_api_key_user_agent_and_case_details(make_lookup):
     handler = sequence(ok())
 
-    await make_lookup(handler)("999999999", "venezuela", refresh=True)
+    await make_lookup(handler)("999999999", "venezuela")
 
     (request,) = handler.requests
     assert request.headers["x-api-key"] == "fake-key"
@@ -118,7 +116,6 @@ async def test_sends_api_key_user_agent_and_case_details(make_lookup):
     assert json.loads(request.content) == {
         "a_number": "999999999",
         "nationality": "venezuela",
-        "refresh": True,
     }
 
 

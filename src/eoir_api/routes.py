@@ -64,9 +64,6 @@ class CaseLookup(msgspec.Struct, forbid_unknown_fields=True):
             description="EOIR nationality code or country name. See the Nationality dropdown on https://acis.eoir.justice.gov/ for the full list.",
         ),
     ]
-    refresh: Annotated[
-        bool, msgspec.Meta(description="Bypass the cache and force a fresh lookup.")
-    ] = False
 
 
 class ErrorResponse(msgspec.Struct):
@@ -195,9 +192,7 @@ async def fetch_case(
         raise ClientException(str(exc)) from exc
 
     try:
-        return await service.get_case(
-            cleaned, resolved, usage=usage, refresh=data.refresh
-        )
+        return await service.get_case(cleaned, resolved, usage=usage)
     except CaseNotFoundError as exc:
         logger.info("case.not_found")
         raise NotFoundException(

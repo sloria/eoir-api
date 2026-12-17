@@ -54,7 +54,6 @@ async def test_lookup_returns_the_case(make_client, master_hearing):
     assert result.a_number == A_NUMBER
     assert result.nationality.code == "VE"
     assert result.retrieved_at == NOW
-    assert result.cached is False
     assert result.acis == master_hearing
     assert result.case.name == master_hearing["Data"]["AlienName"]
     assert result.request_id
@@ -112,10 +111,10 @@ async def test_captcha_says_when_to_retry(make_client, browser):
 async def test_quota_exceeded(make_client):
     client = make_client()
     for _ in range(5):
-        await client.lookup(A_NUMBER, "VE", refresh=True)
+        await client.lookup(A_NUMBER, "VE")
 
     with pytest.raises(QuotaExceededError) as excinfo:
-        await client.lookup(A_NUMBER, "VE", refresh=True)
+        await client.lookup(A_NUMBER, "VE")
 
     assert excinfo.value.quota.remaining == 0
     assert excinfo.value.quota.reset_at > NOW
@@ -127,7 +126,7 @@ async def test_rate_limited(make_client, settings):
     await client.lookup(A_NUMBER, "VE")
 
     with pytest.raises(RetryLaterError) as excinfo:
-        await client.lookup(A_NUMBER, "VE", refresh=True)
+        await client.lookup(A_NUMBER, "VE")
 
     assert excinfo.value.status_code == 429
     assert excinfo.value.code == "rate_limited"

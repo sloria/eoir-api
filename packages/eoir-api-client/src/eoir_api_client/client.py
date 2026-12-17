@@ -46,14 +46,12 @@ class Client(_BaseClient):
         self,
         a_number: str,
         nationality: str,
-        *,
-        refresh: bool = False,
     ) -> LookupResult:
         """Look up a case by A-Number and nationality code or country name.
 
         Makes one request; retrying is the caller's to schedule.
         """
-        body = {"a_number": a_number, "nationality": nationality, "refresh": refresh}
+        body = {"a_number": a_number, "nationality": nationality}
         try:
             response = self._http_client.post(
                 self._url("/cases/lookup"), json=body, headers=self._headers
@@ -95,14 +93,12 @@ class AsyncClient(_BaseClient):
         self,
         a_number: str,
         nationality: str,
-        *,
-        refresh: bool = False,
     ) -> LookupResult:
         """Look up a case by A-Number and nationality code or country name.
 
         Makes one request; retrying is the caller's to schedule.
         """
-        body = {"a_number": a_number, "nationality": nationality, "refresh": refresh}
+        body = {"a_number": a_number, "nationality": nationality}
         try:
             response = await self._http_client.post(
                 self._url("/cases/lookup"), json=body, headers=self._headers

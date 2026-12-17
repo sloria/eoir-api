@@ -25,7 +25,6 @@ class LookupResult:
     a_number: str
     nationality: Nationality
     retrieved_at: dt.datetime
-    cached: bool
     acis: ACISPayload
     quota: Quota | None = None
     request_id: str | None = None

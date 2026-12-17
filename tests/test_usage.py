@@ -8,7 +8,7 @@ from acis_browser import CaptchaError, CaseNotFoundError, UpstreamError
 from eoir_api.settings import RateLimit
 from eoir_api.usage import REJECTED
 
-from .conftest import BODY, METERED, NOW, OWNER, lookup, lookup_rows, seed
+from .conftest import METERED, NOW, OWNER, lookup, lookup_rows, seed
 
 pytestmark = pytest.mark.anyio
 
@@ -66,22 +66,6 @@ async def test_rows_older_than_24h_do_not_count(client, usage_service):
     assert response.headers["X-RateLimit-Remaining"] == "4"
 
 
-async def test_cache_hits_do_not_count(client):
-    for _ in range(6):
-        response = await lookup(client)
-        assert response.status_code == 200
-    assert response.json()["cached"] is True
-    assert response.headers["X-RateLimit-Remaining"] == "4"
-
-
-async def test_cache_hit_is_served_when_over_quota(client, usage_service):
-    assert (await lookup(client)).status_code == 200
-    await seed(usage_service, *[dt.timedelta(hours=1)] * 4)
-    response = await lookup(client)
-    assert response.status_code == 200
-    assert response.json()["cached"] is True
-
-
 async def test_captcha_failure_does_not_count(client, usage_service, browser):
     browser.error = CaptchaError("rejected", reason=CaptchaError.Reason.REJECTED)
     response = await lookup(client)
@@ -132,10 +116,6 @@ def minutes(*values):
     return [dt.timedelta(minutes=m) for m in values]
 
 
-def refresh(n):
-    return {**BODY, "a_number": f"10000000{n}", "refresh": True}
-
-
 async def test_lookup_at_rate_limit_returns_429_with_retry_after(
     client, settings, usage_service, browser
 ):
@@ -184,18 +164,15 @@ async def test_failed_attempts_count_toward_rate_limit_but_not_quota(
     ]
 
 
-async def test_cache_hits_and_rejections_do_not_count_toward_rate_limit(
+async def test_rejections_do_not_count_toward_rate_limit(
     client, settings, usage_service
 ):
     set_rate_limit(settings, "owner", limit=2)
     for outcome in REJECTED:
         await seed(usage_service, *minutes(1, 1), tenant="owner", outcome=outcome)
-    await seed(usage_service, *minutes(1, 1), tenant="owner", cached=True)
-    for _ in range(3):
-        assert (await lookup(client, headers=OWNER)).status_code == 200
-    assert (await lookup(client, headers=OWNER)).json()["cached"] is True
-    assert (await lookup(client, OWNER, refresh(1))).status_code == 200
-    assert (await lookup(client, OWNER, refresh(2))).status_code == 429
+    assert (await lookup(client, headers=OWNER)).status_code == 200
+    assert (await lookup(client, headers=OWNER)).status_code == 200
+    assert (await lookup(client, headers=OWNER)).status_code == 429
 
 
 async def test_quota_is_checked_before_rate_limit(client, settings, usage_service):
@@ -219,8 +196,8 @@ async def test_rate_limit_is_per_tenant(client, settings, usage_service):
     set_rate_limit(settings, "owner", limit=2)
     set_rate_limit(settings, "metered", limit=2)
     await seed(usage_service, *minutes(2, 1), tenant="owner")
-    assert (await lookup(client, METERED, refresh(1))).status_code == 200
-    assert (await lookup(client, OWNER, refresh(2))).status_code == 429
+    assert (await lookup(client, headers=METERED)).status_code == 200
+    assert (await lookup(client, headers=OWNER)).status_code == 429
 
 
 ##### Recording #####
@@ -243,16 +220,8 @@ async def test_each_lookup_records_one_row(
     [row] = await lookup_rows(usage_service)
     assert row.tenant == "metered"
     assert row.outcome == outcome
-    assert not row.cached
     assert row.ts == NOW
     assert row.duration_ms is not None
-
-
-async def test_cache_hit_records_cached_row(client, usage_service):
-    await lookup(client)
-    await lookup(client)
-    rows = await lookup_rows(usage_service)
-    assert [(r.outcome, r.cached, r.duration_ms) for r in rows[1:]] == [("ok", 1, None)]
 
 
 ##### Prune #####

@@ -47,7 +47,7 @@ def anyio_backend() -> str:
     return "asyncio"
 
 
-# Freeze time so retrieved_at and cache behaviour are deterministic.
+# Freeze time so retrieved_at and usage windows are deterministic.
 @pytest.fixture(autouse=True)
 def set_time(time_machine):
     time_machine.move_to(NOW, tick=False)
@@ -137,7 +137,6 @@ class LookupRow(msgspec.Struct):
     tenant: str
     ts: dt.datetime
     outcome: LookupOutcome
-    cached: int
     duration_ms: int | None
 
 
@@ -152,12 +151,8 @@ async def lookup(client, headers=METERED, body=BODY):
     return await client.post("/cases/lookup", json=body, headers=headers)
 
 
-async def seed(service, *ages, tenant="metered", outcome="ok", cached=False):
+async def seed(service, *ages, tenant="metered", outcome="ok"):
     for age in ages:
         await service.record(
-            tenant=tenant,
-            ts=NOW - age,
-            outcome=outcome,
-            cached=cached,
-            duration_ms=None if cached else 1000,
+            tenant=tenant, ts=NOW - age, outcome=outcome, duration_ms=1000
         )

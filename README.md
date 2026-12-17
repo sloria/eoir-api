@@ -22,7 +22,6 @@ curl -H "x-api-key: $API_KEY" \
     "name": "VENEZUELA"
   },
   "retrieved_at": "2026-07-29T03:08:14.963Z",
-  "cached": true,
   "acis": {
     "Language": "EN",
     "Data": {

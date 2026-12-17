@@ -50,7 +50,6 @@ queries.load_sql(Path(__file__).parent / "sql" / "usage.sql")
 class LookupItem(msgspec.Struct):
     ts: dt.datetime
     outcome: LookupOutcome
-    cached: bool
     duration_ms: int | None
     request_id: str | None
 
@@ -123,7 +122,6 @@ class UsageService(SQLSpecAsyncService[AiosqliteDriver]):
         tenant: str,
         ts: dt.datetime,
         outcome: LookupOutcome,
-        cached: bool,
         duration_ms: int | None = None,
         request_id: str | None = None,
     ) -> None:
@@ -133,7 +131,6 @@ class UsageService(SQLSpecAsyncService[AiosqliteDriver]):
                 tenant,
                 iso(ts),
                 outcome,
-                int(cached),
                 duration_ms,
                 request_id,
             )
@@ -228,14 +225,12 @@ class TenantUsage:
         self,
         *,
         outcome: LookupOutcome,
-        cached: bool,
         duration_ms: int | None = None,
     ) -> None:
         await self.service.record(
             tenant=self.tenant.name,
             ts=dt.datetime.now(dt.UTC),
             outcome=outcome,
-            cached=cached,
             duration_ms=duration_ms,
             request_id=self.request_id,
         )

@@ -1,4 +1,4 @@
-"""Service class for looking up cases. Composes browser load balancing, the cache, and queue mgmt."""
+"""Service class for looking up cases. Composes browser load balancing and queue mgmt."""
 
 from __future__ import annotations
 
@@ -30,7 +30,6 @@ from eoir_api.exceptions import (
     QuotaExceededError,
     RateLimitedError,
 )
-from eoir_api.lib.cache import TTLCache
 from eoir_api.settings import Browser, Settings
 from eoir_api.usage import LookupOutcome, TenantUsage, seconds_until
 
@@ -87,23 +86,14 @@ class Case(msgspec.Struct):
     ]
     retrieved_at: Annotated[
         dt.datetime,
-        msgspec.Meta(
-            description=(
-                "When the case was retrieved from ACIS. Earlier than the "
-                "request time if the case was returned from cache."
-            )
-        ),
-    ]
-    cached: Annotated[
-        bool,
-        msgspec.Meta(description="Whether the case was returned from the cache."),
+        msgspec.Meta(description="When the case was retrieved from ACIS."),
     ]
     acis: Annotated[ACISPayload, msgspec.Meta(description="The raw ACIS response.")]
 
 
 @dataclass
 class CaseService:
-    """Looks up cases on one or more browsers. Handles caching and pacing."""
+    """Looks up cases on one or more browsers. Handles pacing."""
 
     browsers: Mapping[str, SupportsLookup]
     settings: Settings
@@ -117,12 +107,6 @@ class CaseService:
     )
 
     def __post_init__(self) -> None:
-        # Not a dataclass field: msgspec resolves field annotations when Litestar
-        # builds the signature model, and it cannot evaluate TTLCache's PEP 695 type
-        # parameter.
-        self._cache: TTLCache[ACISPayload] = TTLCache(
-            ttl=self.settings.lookup.cache_ttl
-        )
         lookup = self.settings.lookup
         configs = {b.name: b for b in self.settings.browsers}
         self._slots = []
@@ -282,7 +266,7 @@ class CaseService:
             return
         retry_after = quota.reset_in()
         logger.info("lookup.quota_exceeded", retry_after=retry_after)
-        await usage.record(outcome="quota_exceeded", cached=False)
+        await usage.record(outcome="quota_exceeded")
         raise QuotaExceededError("Daily quota exceeded", retry_after=retry_after)
 
     async def _check_rate(self, usage: TenantUsage) -> None:
@@ -301,7 +285,7 @@ class CaseService:
         else:
             retry_after = seconds_until(rate.ages_out_at)
         logger.info("lookup.rate_limited", retry_after=retry_after)
-        await usage.record(outcome="rate_limited", cached=False)
+        await usage.record(outcome="rate_limited")
         raise RateLimitedError(
             "Rate limit exceeded. Retry later.", retry_after=retry_after
         )
@@ -316,18 +300,18 @@ class CaseService:
             max_concurrency is not None
             and self._tenant_pending[tenant.name] >= max_concurrency
         ):
-            await usage.record(outcome="concurrency_limited", cached=False)
+            await usage.record(outcome="concurrency_limited")
             raise QueueTimeoutError(
                 f"Tenant max_concurrency of {max_concurrency} reached",
                 max_concurrency=max_concurrency,
             )
         now = self.clock()
         if all(slot.in_cooldown(now) for slot in self._slots):
-            await usage.record(outcome="captcha", cached=False)
+            await usage.record(outcome="captcha")
             raise self._unavailable()
         wait = self.estimated_wait
         if wait > self.settings.lookup.max_queue_wait:
-            await usage.record(outcome="queue_full", cached=False)
+            await usage.record(outcome="queue_full")
             raise QueueTimeoutError(
                 f"Estimated wait {wait:.0f}s exceeds "
                 f"{self.settings.lookup.max_queue_wait}s; retry shortly"
@@ -341,7 +325,6 @@ class CaseService:
         nationality: Nationality,
         *,
         usage: TenantUsage,
-        refresh: bool = False,
     ) -> Case:
         """Return the case for an A-Number and nationality, recording the lookup.
 
@@ -351,20 +334,6 @@ class CaseService:
         would wait too long and
         ``BrowserUnavailableError`` if every browser is in a captcha cooldown.
         """
-        key = (a_number, nationality.code)
-        if not refresh:
-            entry = self._cache.get(key)
-            if entry is not None:
-                logger.debug("lookup.cache_hit")
-                await usage.record(outcome="ok", cached=True)
-                return Case(
-                    a_number=a_number,
-                    nationality=nationality,
-                    retrieved_at=entry.stored_at,
-                    cached=True,
-                    acis=entry.value,
-                )
-
         tenant = usage.tenant
         # One admission at a time per tenant, so each request's limit checks see
         # the lookups admitted before it
@@ -384,7 +353,7 @@ class CaseService:
                     outcome=upstream,
                 )
             raise_for_outcome(payload)
-            entry = self._cache.set(key, cast("ACISPayload", payload))
+            retrieved_at = dt.datetime.now(dt.UTC)
             outcome = "ok"
         except Exception as exc:
             outcome = outcome_of(exc)
@@ -401,7 +370,6 @@ class CaseService:
             try:
                 await usage.record(
                     outcome=outcome,
-                    cached=False,
                     duration_ms=round((self.clock() - started) * 1000),
                 )
             finally:
@@ -418,7 +386,6 @@ class CaseService:
         return Case(
             a_number=a_number,
             nationality=nationality,
-            retrieved_at=entry.stored_at,
-            cached=False,
-            acis=entry.value,
+            retrieved_at=retrieved_at,
+            acis=cast("ACISPayload", payload),
         )
