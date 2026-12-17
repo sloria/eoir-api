@@ -9,6 +9,6 @@ repos:
   hooks:
     - id: zizmor
 - repo: https://github.com/astral-sh/uv-pre-commit
-  rev: 0.13.15
+  rev: 0.13.16
   hooks:
     - id: uv-lock
