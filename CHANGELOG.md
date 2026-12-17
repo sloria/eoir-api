@@ -1,5 +1,26 @@
 # Changelog
 
+## [3.0.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.4.1...eoir-api-v3.0.0) (2026-12-17)
+
+
+### ⚠ BREAKING CHANGES
+
+* remove response cache ([#201](https://github.com/sloria/eoir-api/issues/201))
+
+### Features
+
+* remove response cache ([#201](https://github.com/sloria/eoir-api/issues/201)) ([866b4c1](https://github.com/sloria/eoir-api/commit/866b4c180cd327af146d160a73a46c5b579cb2b0))
+
+
+### Bug Fixes
+
+* pin python patch version ([#197](https://github.com/sloria/eoir-api/issues/197)) ([e3f77ab](https://github.com/sloria/eoir-api/commit/e3f77ab836a092e2a1777fb5017201f21cf82d8c))
+
+
+### Dependencies
+
+* update dependency sqlspec to v0.75.2 ([#199](https://github.com/sloria/eoir-api/issues/199)) ([584cf29](https://github.com/sloria/eoir-api/commit/584cf29bd224f3b310584664c65a53b69ddb6f9e))
+
 ## [2.4.1](https://github.com/sloria/eoir-api/compare/eoir-api-v2.4.0...eoir-api-v2.4.1) (2026-12-15)
 
 
