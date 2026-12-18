@@ -264,9 +264,15 @@ def test_bia_outcome_on_an_appeal(code, expected):
 
 @pytest.mark.parametrize(
     ("code", "on_appeal", "on_motion"),
-    [("GRN", "remanded", "granted"), ("DEN", "completed", "denied")],
+    [
+        ("GRN", "remanded", "granted"),
+        ("DEN", "completed", "denied"),
+        ("CGR", "completed", "granted"),
+        ("CPC", "completed", "granted"),
+        ("CFG", "granted", "completed"),
+    ],
 )
-def test_two_codes_bucket_differently_on_a_motion(code, on_appeal, on_motion):
+def test_some_codes_bucket_differently_on_a_motion(code, on_appeal, on_motion):
     # Upstream's own inconsistency. Matching the site beats being tidy.
     assert case.bia_outcome(code) == on_appeal
     assert case.bia_outcome(code, for_motion=True) == on_motion
@@ -400,6 +406,21 @@ def test_undecided_motion_is_pending():
     assert motion is not None
     assert motion.outcome == "pending"
     assert motion.date == dt.date(2023, 10, 6)
+
+
+def test_completed_motion_without_a_decision_is_pending():
+    received: ACISPayload = {
+        "Data": {"ReopenExists": True},
+        "Reopen": {
+            "CompDate": "2023-11-01T00:00:00",
+            "Decision": "",
+            "MotionReceivedDate": "2023-10-06T00:00:00",
+        },
+    }
+    motion = case.Case.from_payload(received).motion_to_reopen
+    assert motion is not None
+    assert motion.outcome == "pending"
+    assert motion.decided is None
 
 
 def test_motion_at_bia_uses_the_motion_bucketing():

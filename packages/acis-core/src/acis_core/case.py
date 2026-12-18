@@ -77,6 +77,11 @@ REMOVAL_ORDERS: frozenset[DecisionOutcome] = frozenset(
     {"removal_ordered", "deportation_ordered", "excluded"}
 )
 
+# These move the case to another court or to the BIA rather than end it.
+TRANSFERS: frozenset[DecisionOutcome] = frozenset(
+    {"venue_changed", "transferred_to_bia"}
+)
+
 
 ##### Field parsing #####
 
@@ -274,8 +279,12 @@ _BIA_OUTCOMES: dict[str, BiaOutcome] = {
     "REJ": "rejected",  # _42
 }
 
-# Upstream buckets these two differently on a motion than on an appeal.
-_MOTION_OVERRIDES: dict[str, BiaOutcome] = {"GRN": "granted", "DEN": "denied"}
+# Upstream buckets these differently on a motion than on an appeal.
+_MOTION_OVERRIDES: dict[str, BiaOutcome] = {
+    **dict.fromkeys(("GRN", "CGR", "CPC"), "granted"),
+    "DEN": "denied",
+    "CFG": "completed",
+}
 
 _REOPEN_OUTCOMES: dict[str, MotionOutcome] = {
     "G": "granted",  # _31
@@ -345,6 +354,10 @@ class Decision:
     @property
     def is_removal_order(self) -> bool:
         return self.outcome in REMOVAL_ORDERS
+
+    @property
+    def is_transfer(self) -> bool:
+        return self.outcome in TRANSFERS
 
 
 @dataclass(frozen=True)
@@ -484,11 +497,11 @@ def _parse_motion_to_reopen(payload: ACISPayload) -> Motion | None:
     reopen = payload.get("Reopen") or {}
     filed = parse_date(reopen.get("MotionReceivedDate"))
     completed = parse_date(reopen.get("CompDate"))
-    if completed is None:
+    decision = reopen.get("Decision")
+    # Upstream shows a motion with no decision as received, even once completed.
+    if completed is None or not decision:
         return Motion(outcome="pending", filed=filed)
-    return Motion(
-        outcome=reopen_outcome(reopen.get("Decision")), filed=filed, decided=completed
-    )
+    return Motion(outcome=reopen_outcome(decision), filed=filed, decided=completed)
 
 
 def _parse_motion_at_bia(payload: ACISPayload) -> Motion | None:

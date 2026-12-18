@@ -54,10 +54,17 @@ def diff(prior: Case, current: Case) -> list[Change]:
     changes = []
     decision = current.decision
     prior_decided = prior.decision.date if prior.decision else None
+    hearing_change = _hearing_change(prior, current)
     if decision is not None and decision.date != prior_decided:
+        if (
+            decision.is_transfer
+            and hearing_change is not None
+            and hearing_change.kind != ChangeKind.HEARING_REMOVED
+        ):
+            changes.append(hearing_change)
         changes.append(Change(kind=ChangeKind.CASE_DECIDED))
-    elif change := _hearing_change(prior, current):
-        changes.append(change)
+    elif hearing_change is not None:
+        changes.append(hearing_change)
     return changes + _motion_and_appeal_changes(prior, current)
 
 

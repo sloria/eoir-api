@@ -140,6 +140,40 @@ class TestCaseDecided:
         )
         assert changes == []
 
+    @pytest.mark.parametrize("outcome", ["venue_changed", "transferred_to_bia"])
+    def test_transfer_reports_the_new_hearing_first(self, outcome):
+        changes = diff(
+            make_case(date=None),
+            make_case(date="2026-09-30", decision=decided(outcome)),
+        )
+        assert [c.kind for c in changes] == [
+            ChangeKind.NEW_HEARING,
+            ChangeKind.CASE_DECIDED,
+        ]
+
+    def test_transfer_reports_new_hearing_details(self):
+        changes = diff(
+            make_case(),
+            make_case(location="100 Montgomery St", decision=decided("venue_changed")),
+        )
+        assert [c.kind for c in changes] == [
+            ChangeKind.DETAILS_CHANGED,
+            ChangeKind.CASE_DECIDED,
+        ]
+
+    def test_transfer_covers_the_hearing_disappearing(self):
+        [change] = diff(
+            make_case(), make_case(date=None, decision=decided("venue_changed"))
+        )
+        assert change.kind == ChangeKind.CASE_DECIDED
+
+    def test_a_final_decision_still_hides_a_new_hearing(self):
+        [change] = diff(
+            make_case(date=None),
+            make_case(date="2026-09-30", decision=decided()),
+        )
+        assert change.kind == ChangeKind.CASE_DECIDED
+
     def test_a_redecided_case_reports_again(self):
         [change] = diff(
             make_case(date=None, decision=decided(date="2023-05-01")),
