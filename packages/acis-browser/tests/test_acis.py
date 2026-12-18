@@ -22,6 +22,7 @@ from acis_browser import (
 )
 from acis_browser._intercept import PLACEHOLDER
 from acis_browser.browser import (
+    ACIS_URL,
     Capture,
     option_label,
     purge_site_storage,
@@ -444,13 +445,21 @@ class FakeContext:
     def __init__(self, payload):
         self.payload = payload
         self.pages = []
+        self.minute = 0
+        self.disclaimer_expires = 0
 
     async def new_page(self):
         self.pages.append(FakePage(self))
         return self.pages[-1]
 
+    async def cookies(self, url):
+        if self.minute >= self.disclaimer_expires:
+            return []
+        return [{"name": "disclaimer", "value": "true"}]
+
     async def clear_cookies(self, name):
-        pass
+        if name == "disclaimer":
+            self.disclaimer_expires = 0
 
     async def close(self):
         pass
@@ -458,20 +467,21 @@ class FakeContext:
 
 @pytest.fixture
 def warm_browser(acis_browser, master_hearing):
+    async def open_form(page):
+        # Like ACIS, which doesn't renew a valid disclaimer
+        if not await page.context.cookies(ACIS_URL):
+            page.context.disclaimer_expires = page.context.minute + 30
+
     async def fill_form(page, a_number, nat_code, nat_name):
         page.form = (a_number, nat_code)
-
-    async def modal_accepted(context):
-        return True
 
     acis_browser.intercept = True
     acis_browser.start = noop
     acis_browser._context = FakeContext(master_hearing)
-    acis_browser._open_form = noop
+    acis_browser._open_form = open_form
     acis_browser._fill_form = fill_form
     acis_browser._wait_for_captcha = noop
     acis_browser._clear_site_storage = noop
-    acis_browser._modal_was_accepted = modal_accepted
     return acis_browser
 
 
@@ -521,16 +531,27 @@ async def test_warm_page_with_an_expired_disclaimer_is_discarded_for_a_cold_load
     await lookup_case(warm_browser)
     page = await warm_page(warm_browser)
 
-    async def modal_expired(context):
-        return False
-
-    warm_browser._modal_was_accepted = modal_expired
+    warm_browser._context.minute = 30
 
     await lookup_case(warm_browser)
 
     assert page.closed
     assert not page.sent
     assert warm_browser._context.pages[2].sent == [CASE_URL.format(*CASE)]
+
+
+async def test_page_warmed_late_in_the_disclaimer_lifetime_outlives_it(warm_browser):
+    await lookup_case(warm_browser)
+    await warm_page(warm_browser)
+
+    warm_browser._context.minute = 29
+    await lookup_case(warm_browser)
+    page = await warm_page(warm_browser)
+
+    warm_browser._context.minute = 31
+    await lookup_case(warm_browser)
+
+    assert page.sent == [CASE_URL.format(*CASE)]
 
 
 async def test_failed_lookup_does_not_warm(warm_browser):
