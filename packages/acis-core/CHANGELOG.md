@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.1](https://github.com/sloria/eoir-api/compare/acis-core-v1.7.0...acis-core-v1.7.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **acis-core:** report hearing changes on transfers and match ACIS motion outcomes ([#207](https://github.com/sloria/eoir-api/issues/207)) ([38331b2](https://github.com/sloria/eoir-api/commit/38331b27b0e3d9978291b28eba049f1068017dfb))
+
 ## [1.7.0](https://github.com/sloria/eoir-api/compare/acis-core-v1.6.0...acis-core-v1.7.0) (2026-12-01)
 
 

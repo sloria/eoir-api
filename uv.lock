@@ -38,7 +38,7 @@ requires-dist = [
 
 [[package]]
 name = "acis-core"
-version = "1.7.0"
+version = "1.7.1"
 source = { editable = "packages/acis-core" }
 
 [[package]]
