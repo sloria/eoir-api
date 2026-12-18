@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.1](https://github.com/sloria/eoir-api/compare/acis-browser-v3.10.0...acis-browser-v3.10.1) (2026-12-18)
+
+
+### Performance Improvements
+
+* renew disclaimer for each pre-warmed page ([#203](https://github.com/sloria/eoir-api/issues/203)) ([cf42d64](https://github.com/sloria/eoir-api/commit/cf42d6432e883fd9396e81c691f0e716935eec99))
+
 ## [3.10.0](https://github.com/sloria/eoir-api/compare/acis-browser-v3.9.0...acis-browser-v3.10.0) (2026-12-08)
 
 
