@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.0...eoir-api-v3.0.1) (2026-12-18)
+
+
+### Performance Improvements
+
+* renew disclaimer for each pre-warmed page ([#203](https://github.com/sloria/eoir-api/issues/203)) ([cf42d64](https://github.com/sloria/eoir-api/commit/cf42d6432e883fd9396e81c691f0e716935eec99))
+
 ## [3.0.0](https://github.com/sloria/eoir-api/compare/eoir-api-v2.4.1...eoir-api-v3.0.0) (2026-12-17)
 
 
