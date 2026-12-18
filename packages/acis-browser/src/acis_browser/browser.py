@@ -242,6 +242,8 @@ class ACISBrowser:
         if self._context is None:  # pragma: no cover
             return None
         try:
+            # Clear the disclaimer cookie so that it gets renewed below
+            await self._context.clear_cookies(name="disclaimer")
             warm = WarmPage(await self._context.new_page())
             try:
                 await self._open_form(warm.page)
