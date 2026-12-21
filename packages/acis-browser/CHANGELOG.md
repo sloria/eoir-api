@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.2](https://github.com/sloria/eoir-api/compare/acis-browser-v3.10.1...acis-browser-v3.10.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* relaunch Chrome after an upstream error ([#212](https://github.com/sloria/eoir-api/issues/212)) ([7b8f354](https://github.com/sloria/eoir-api/commit/7b8f354bfc015eecf7a238078fa5bca544315432))
+
 ## [3.10.1](https://github.com/sloria/eoir-api/compare/acis-browser-v3.10.0...acis-browser-v3.10.1) (2026-12-18)
 
 
