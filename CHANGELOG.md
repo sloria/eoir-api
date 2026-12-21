@@ -1,5 +1,20 @@
 # Changelog
 
+## [3.0.2](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.1...eoir-api-v3.0.2) (2026-12-21)
+
+
+### Bug Fixes
+
+* **acis-core:** report hearing changes on transfers and match ACIS motion outcomes ([#207](https://github.com/sloria/eoir-api/issues/207)) ([38331b2](https://github.com/sloria/eoir-api/commit/38331b27b0e3d9978291b28eba049f1068017dfb))
+* relaunch Chrome after an upstream error ([#212](https://github.com/sloria/eoir-api/issues/212)) ([7b8f354](https://github.com/sloria/eoir-api/commit/7b8f354bfc015eecf7a238078fa5bca544315432))
+
+
+### Dependencies
+
+* lock file maintenance ([#215](https://github.com/sloria/eoir-api/issues/215)) ([ec9595f](https://github.com/sloria/eoir-api/commit/ec9595f4d9b36ab558693595cce9654a8e38947f))
+* update dependency sqlspec to v0.76.0 ([#211](https://github.com/sloria/eoir-api/issues/211)) ([327c642](https://github.com/sloria/eoir-api/commit/327c642c00d979cbc6a2b088f92ed82289e4182e))
+* update dependency sqlspec to v0.76.1 ([#214](https://github.com/sloria/eoir-api/issues/214)) ([4bf9a6a](https://github.com/sloria/eoir-api/commit/4bf9a6afe3b1996ca3f87fd3ffdece1e137fd467))
+
 ## [3.0.1](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.0...eoir-api-v3.0.1) (2026-12-18)
 
 

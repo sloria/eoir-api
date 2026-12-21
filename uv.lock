@@ -21,7 +21,7 @@ members = [
 
 [[package]]
 name = "acis-browser"
-version = "3.10.2"
+version = "3.10.1"
 source = { editable = "packages/acis-browser" }
 dependencies = [
     { name = "acis-core" },
@@ -226,7 +226,7 @@ wheels = [
 
 [[package]]
 name = "eoir-api"
-version = "3.0.1"
+version = "3.0.2"
 source = { editable = "." }
 dependencies = [
     { name = "acis-browser" },
