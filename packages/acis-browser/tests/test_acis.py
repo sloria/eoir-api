@@ -341,6 +341,24 @@ async def test_browser_lost_is_discarded_even_when_closing_it_fails(acis_browser
         await lookup_with(acis_browser, fake_once)
 
 
+async def test_upstream_error_closes_the_browser_so_the_next_lookup_relaunches_it(
+    acis_browser,
+):
+    closed = []
+
+    async def fake_once(a_number, nat_code, nat_name):
+        raise UpstreamError("ACIS did not finish loading")
+
+    async def fake_close() -> None:
+        closed.append(True)
+
+    acis_browser._close = fake_close
+
+    with pytest.raises(UpstreamError, match="did not finish loading"):
+        await lookup_with(acis_browser, fake_once)
+    assert closed == [True]
+
+
 async def test_close_waits_for_an_in_flight_lookup(acis_browser):
     started = asyncio.Event()
     finish = asyncio.Event()
