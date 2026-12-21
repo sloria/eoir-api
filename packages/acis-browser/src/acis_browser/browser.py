@@ -230,6 +230,11 @@ class ACISBrowser:
                         with contextlib.suppress(*BROWSER_LOST_ERRORS):
                             await self._close()
                         raise BrowserLostError("Chrome is no longer available") from exc
+                    except UpstreamError:
+                        # XXX: Chrome can get stuck failing every page load until relaunched
+                        with contextlib.suppress(*BROWSER_LOST_ERRORS):
+                            await self._close()
+                        raise
                     else:
                         if self.intercept and self._warm_task is None:
                             self._warm_task = asyncio.create_task(self._warm())
