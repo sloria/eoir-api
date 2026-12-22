@@ -53,6 +53,8 @@ ACIS_ORIGIN = "https://acis.eoir.justice.gov"
 ACIS_URL = f"{ACIS_ORIGIN}/en/"
 # Empty same-origin page where the app can be unloaded and storage cleared
 BLANK_URL = f"{ACIS_ORIGIN}/en/blank"
+# Cap the number of lookups on a single tab to reduce memory usage
+PAGE_MAX_LOOKUPS = 100
 HCAPTCHA_IFRAME = 'iframe[src*="hcaptcha.com"]'
 CHALLENGE_IFRAME = f'{HCAPTCHA_IFRAME}[src*="frame=challenge"]'
 CASE_INFO_PATH = "/api/Case/GetCaseInfo"
@@ -147,6 +149,7 @@ class ACISBrowser:
     _playwright: Playwright | None = field(default=None, init=False, repr=False)
     _context: BrowserContext | None = field(default=None, init=False, repr=False)
     _page: Page | None = field(default=None, init=False, repr=False)
+    _n_page_lookups: int = field(default=0, init=False, repr=False)
     _warm_task: asyncio.Task[WarmPage | None] | None = field(
         default=None, init=False, repr=False
     )
@@ -347,6 +350,7 @@ class ACISBrowser:
         structlog.contextvars.bind_contextvars(is_warm=warm is not None)
         logger.debug("lookup.page", age=warm.age if warm else None)
         page = warm.page if warm else await self._get_page()
+        self._n_page_lookups += 1
         page.on("request", capture.on_request)
         page.on("response", capture.on_response)
 
@@ -374,7 +378,7 @@ class ACISBrowser:
             except (*BROWSER_LOST_ERRORS, TimeoutError) as exc:
                 logger.warning("could not clear site storage", error=str(exc))
             finally:
-                if not is_cleared:
+                if not is_cleared or self._n_page_lookups >= PAGE_MAX_LOOKUPS:
                     await self._close_page(page)
 
         if warm and capture.received.is_set() and case_of(capture.url) != case:
@@ -386,6 +390,7 @@ class ACISBrowser:
             raise BrowserLostError("Browser is not running")
         if self._page is None or self._page.is_closed():
             self._page = await self._context.new_page()
+            self._n_page_lookups = 0
             # A crashed page isn't closed, but it can't be reused either
             self._page.on("crash", self._close_page)
         return self._page

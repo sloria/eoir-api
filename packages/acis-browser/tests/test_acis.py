@@ -698,6 +698,25 @@ async def test_consecutive_lookups_reuse_one_page(warm_browser, intercept):
     assert page.sent == [CASE_URL.format(*CASE)] * 3
 
 
+@pytest.mark.parametrize("intercept", [True, False])
+async def test_page_is_replaced_after_its_lookup_limit(
+    warm_browser, monkeypatch, intercept
+):
+    monkeypatch.setattr("acis_browser.browser.PAGE_MAX_LOOKUPS", 2)
+    warm_browser.intercept = intercept
+
+    for _ in range(3):
+        await lookup_case(warm_browser)
+        if warm_browser._warm_task:
+            await warm_browser._warm_task
+
+    first, second = warm_browser._context.pages
+    assert first.closed
+    assert not second.closed
+    assert len(first.sent) == 2
+    assert len(second.sent) == 1
+
+
 async def test_crashed_page_is_replaced_by_a_new_one(warm_browser, master_hearing):
     warm_browser.intercept = False
     await lookup_case(warm_browser)
