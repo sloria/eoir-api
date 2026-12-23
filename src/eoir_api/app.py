@@ -66,6 +66,8 @@ logger = structlog.get_logger()
 
 HERE = Path(__file__).parent
 SCHEMA_ASSETS_PATH = "/schema/assets"
+# Below variable is managed by renovate. Don't rename.
+SCALAR_VERSION = "1.89.0"
 FAVICON = (
     f'<link rel="icon" href="{SCHEMA_ASSETS_PATH}/favicon.ico" sizes="32x32">'
     f'<link rel="icon" href="{SCHEMA_ASSETS_PATH}/favicon.svg" type="image/svg+xml">'
@@ -198,6 +200,7 @@ def create_openapi_config() -> OpenAPIConfig:
         use_handler_docstrings=True,
         render_plugins=[
             ScalarRenderPlugin(
+                version=SCALAR_VERSION,
                 css_url=f"{SCHEMA_ASSETS_PATH}/scalar.css",
                 favicon=FAVICON,
                 options={
