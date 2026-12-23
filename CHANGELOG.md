@@ -1,5 +1,17 @@
 # Changelog
 
+## [3.0.3](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.2...eoir-api-v3.0.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* prevent port usage leak by re-using the same tab and renderer ([#218](https://github.com/sloria/eoir-api/issues/218)) ([413ca43](https://github.com/sloria/eoir-api/commit/413ca431743cf3d0756f4248d4be826017c00dc1))
+
+
+### Dependencies
+
+* update dependency sqlspec to v0.76.2 ([#219](https://github.com/sloria/eoir-api/issues/219)) ([bf09443](https://github.com/sloria/eoir-api/commit/bf09443ba6b40d1a04f0b6e72a7cd78402388a41))
+
 ## [3.0.2](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.1...eoir-api-v3.0.2) (2026-12-21)
 
 
