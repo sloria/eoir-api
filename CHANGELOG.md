@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.4](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.3...eoir-api-v3.0.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* pin the Scalar version loaded by the docs page ([#222](https://github.com/sloria/eoir-api/issues/222)) ([a9d1f9a](https://github.com/sloria/eoir-api/commit/a9d1f9ab525f465ec47657ed30a17a5db6029008))
+
 ## [3.0.3](https://github.com/sloria/eoir-api/compare/eoir-api-v3.0.2...eoir-api-v3.0.3) (2026-12-23)
 
 
