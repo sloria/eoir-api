@@ -60,6 +60,9 @@ class WarmPage:
     async def install_route(self, url: re.Pattern[str]) -> None:
         await self.page.route(url, self._on_case_request)
 
+    async def uninstall_route(self, url: re.Pattern[str]) -> None:
+        await self.page.unroute(url, self._on_case_request)
+
     async def _on_case_request(self, route: Route) -> None:
         case, self.case = self.case, None
         # Send the request for the pending real case

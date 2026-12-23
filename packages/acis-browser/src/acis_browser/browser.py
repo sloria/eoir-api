@@ -44,12 +44,17 @@ if TYPE_CHECKING:
         ProxySettings,
         Request,
         Response,
+        Route,
     )
 
 logger = structlog.get_logger()
 
 ACIS_ORIGIN = "https://acis.eoir.justice.gov"
 ACIS_URL = f"{ACIS_ORIGIN}/en/"
+# Empty same-origin page where the app can be unloaded and storage cleared
+BLANK_URL = f"{ACIS_ORIGIN}/en/blank"
+# Cap the number of lookups on a single tab to reduce memory usage
+PAGE_MAX_LOOKUPS = 100
 HCAPTCHA_IFRAME = 'iframe[src*="hcaptcha.com"]'
 CHALLENGE_IFRAME = f'{HCAPTCHA_IFRAME}[src*="frame=challenge"]'
 CASE_INFO_PATH = "/api/Case/GetCaseInfo"
@@ -107,6 +112,25 @@ class Capture:
     url: str = ""
     body: str | None = None
     received: asyncio.Event = field(default_factory=asyncio.Event)
+    requests: set[Request] = field(default_factory=set, repr=False)
+
+    async def on_request(self, request: Request) -> None:
+        if CASE_INFO_PATH in request.url:
+            self.requests.add(request)
+            self.requested = True
+
+    async def on_response(self, response: Response) -> None:
+        # Only take responses to this lookup's requests
+        if response.request not in self.requests:
+            return
+        self.status = response.status
+        self.url = response.url
+        try:
+            self.body = await response.text()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("could not read ACIS response body", error=str(exc))
+        finally:
+            self.received.set()
 
 
 @dataclass(kw_only=True)
@@ -124,6 +148,8 @@ class ACISBrowser:
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
     _playwright: Playwright | None = field(default=None, init=False, repr=False)
     _context: BrowserContext | None = field(default=None, init=False, repr=False)
+    _page: Page | None = field(default=None, init=False, repr=False)
+    _n_page_lookups: int = field(default=0, init=False, repr=False)
     _warm_task: asyncio.Task[WarmPage | None] | None = field(
         default=None, init=False, repr=False
     )
@@ -155,17 +181,21 @@ class ACISBrowser:
             proxy=self.proxy,
             args=[f"--disk-cache-dir={cache_blocker}"],
         )
+        await self._context.route(BLANK_URL, self._fulfill_blank)
         await self._drop_clearance()
+
+    async def _fulfill_blank(self, route: Route) -> None:
+        with contextlib.suppress(PlaywrightError):
+            await route.fulfill(
+                status=200, content_type="text/html", body="<!doctype html>"
+            )
 
     async def close(self) -> None:
         async with self._lock:
             await self._close()
 
     async def _close(self) -> None:
-        if self._warm_task is not None:
-            self._warm_task.cancel()
-            await asyncio.gather(self._warm_task, return_exceptions=True)
-            self._warm_task = None
+        await self._cancel_warm()
         if self._context is not None:
             logger.info("browser stopping")
             try:
@@ -175,6 +205,7 @@ class ACISBrowser:
                 logger.warning("browser.close_failed", error=str(exc))
             finally:
                 self._context = None
+                self._page = None
         if self._playwright is not None:
             try:
                 await self._playwright.stop()
@@ -243,20 +274,20 @@ class ACISBrowser:
                 self.last_used = time.monotonic()
 
     async def _warm(self) -> WarmPage | None:
-        """Open a new page with the form filled with the placeholder."""
+        """Fill the form on the page with the placeholder."""
         if self._context is None:  # pragma: no cover
             return None
         try:
             # Clear the disclaimer cookie so that it gets renewed below
             await self._context.clear_cookies(name="disclaimer")
-            warm = WarmPage(await self._context.new_page())
+            warm = WarmPage(await self._get_page())
             try:
                 await self._open_form(warm.page)
                 await self._fill_form(warm.page, *PLACEHOLDER)
                 await warm.install_route(CASE_INFO_URL)
                 await self._wait_for_captcha(warm.page)
             except BaseException:
-                await self._close_page(warm.page)
+                await self._reset_page(warm)
                 raise
         except Exception as exc:  # noqa: BLE001 Not BaseException because CancelledError shouldn't be swallowed
             logger.warning("lookup.warm_failed", error=str(exc))
@@ -269,6 +300,9 @@ class ACISBrowser:
     ) -> WarmPage | None:
         """Return the warm page set to send the case if still valid, else discard it."""
         if not re.fullmatch(r"\d{9}", case.a_number):
+            # The cold load needs the page the warm is using
+            if warm := await self._cancel_warm():
+                await self._reset_page(warm)
             return None
         task, self._warm_task = self._warm_task, None
         try:
@@ -293,8 +327,16 @@ class ACISBrowser:
             logger.warning("lookup.warm_failed", error=str(exc))
         finally:
             if not is_fresh:
-                await self._close_page(warm.page)
+                await self._reset_page(warm)
         return None
+
+    async def _cancel_warm(self) -> WarmPage | None:
+        task, self._warm_task = self._warm_task, None
+        if task is None:
+            return None
+        task.cancel()
+        (warm,) = await asyncio.gather(task, return_exceptions=True)
+        return warm if isinstance(warm, WarmPage) else None
 
     async def _lookup_once(
         self, a_number: str, nat_code: str, nat_name: str
@@ -307,26 +349,10 @@ class ACISBrowser:
         warm = await self._take_warm_page(case, capture)
         structlog.contextvars.bind_contextvars(is_warm=warm is not None)
         logger.debug("lookup.page", age=warm.age if warm else None)
-        page = warm.page if warm else await self._context.new_page()
-
-        async def on_request(request: Request) -> None:
-            if CASE_INFO_PATH in request.url:
-                capture.requested = True
-
-        async def on_response(response: Response) -> None:
-            if CASE_INFO_PATH not in response.url:
-                return
-            capture.status = response.status
-            capture.url = response.url
-            try:
-                capture.body = await response.text()
-            except Exception as exc:  # noqa: BLE001
-                logger.warning("could not read ACIS response body", error=str(exc))
-            finally:
-                capture.received.set()
-
-        page.on("request", on_request)
-        page.on("response", on_response)
+        page = warm.page if warm else await self._get_page()
+        self._n_page_lookups += 1
+        page.on("request", capture.on_request)
+        page.on("response", capture.on_response)
 
         try:
             if warm is None:
@@ -340,16 +366,57 @@ class ACISBrowser:
         except PlaywrightError as exc:
             raise UpstreamError("Could not lookup case") from exc
         finally:
+            page.remove_listener("request", capture.on_request)
+            page.remove_listener("response", capture.on_response)
+            is_cleared = False
             try:
                 await self._drop_clearance()
                 await self._clear_site_storage(page)
-            except BROWSER_LOST_ERRORS as exc:
+                if warm is not None:
+                    await warm.uninstall_route(CASE_INFO_URL)
+                is_cleared = True
+            except (*BROWSER_LOST_ERRORS, TimeoutError) as exc:
                 logger.warning("could not clear site storage", error=str(exc))
-            await self._close_page(page)
+            finally:
+                if not is_cleared or self._n_page_lookups >= PAGE_MAX_LOOKUPS:
+                    await self._close_page(page)
 
         if warm and capture.received.is_set() and case_of(capture.url) != case:
             raise UpstreamError("Case request was not rewritten")
         return self._parse(capture)
+
+    async def _get_page(self) -> Page:
+        if self._context is None:  # pragma: no cover
+            raise BrowserLostError("Browser is not running")
+        if self._page is None or self._page.is_closed():
+            self._page = await self._context.new_page()
+            self._n_page_lookups = 0
+            # A crashed page isn't closed, but it can't be reused either
+            self._page.on("crash", self._close_page)
+        return self._page
+
+    async def _reset_page(self, warm: WarmPage) -> None:
+        """Leave an unused warm page blank with no route, else close it."""
+        is_reset = False
+        try:
+            await warm.uninstall_route(CASE_INFO_URL)
+            await self._unload_app(warm.page)
+            is_reset = True
+        except BROWSER_LOST_ERRORS:
+            logger.warning("could not reset page")
+        finally:
+            if not is_reset:
+                # The next use gets a new page
+                await self._close_page(warm.page)
+
+    async def _unload_app(self, page: Page) -> None:
+        """Unload the app, raising if it may still be running."""
+        if page.url == BLANK_URL:
+            return
+        response = await page.goto(BLANK_URL, timeout=5_000)
+        # A service worker would answer with the app instead of the route
+        if page.url != BLANK_URL or (response and response.from_service_worker):
+            raise PlaywrightError("The blank page did not load")
 
     async def _close_page(self, page: Page) -> None:
         try:
@@ -376,18 +443,26 @@ class ACISBrowser:
 
     async def _clear_site_storage(self, page: Page) -> None:
         # Unload the app first, or it could write after the clear
-        with contextlib.suppress(PlaywrightTimeoutError):
-            await page.goto("about:blank", timeout=5_000)
+        await self._unload_app(page)
+        # The page is reused, so also clear its tab-scoped session storage,
+        # which only a page on the app's own origin can do
+        await asyncio.wait_for(page.evaluate("sessionStorage.clear()"), 5)
         cdp = await page.context.new_cdp_session(page)
-        await cdp.send(
-            "Storage.clearDataForOrigin",
-            {
-                "origin": ACIS_ORIGIN,
-                "storageTypes": (
-                    "local_storage,indexeddb,cache_storage,service_workers"
-                ),
-            },
-        )
+        try:
+            await cdp.send(
+                "Storage.clearDataForOrigin",
+                {
+                    "origin": ACIS_ORIGIN,
+                    "storageTypes": (
+                        "local_storage,indexeddb,cache_storage,service_workers"
+                    ),
+                },
+            )
+            # Drop the form values that history entries keep, and keep
+            # history.length from growing with every lookup
+            await cdp.send("Page.resetNavigationHistory")
+        finally:
+            await cdp.detach()
 
     async def _wait_for_response(self, page: Page, capture: Capture) -> None:
         """Wait for the case response, giving up early on a visible challenge."""

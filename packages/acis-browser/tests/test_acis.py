@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import asyncio
 import json
-from types import SimpleNamespace
+from collections import defaultdict
 from typing import Any
 
 import pytest
 from patchright._impl._errors import TargetClosedError
 from patchright.async_api import Error as PlaywrightError
+from patchright.async_api import TimeoutError as PlaywrightTimeoutError
 
 import acis_browser as acis_browser_module
 from acis_browser import (
@@ -47,6 +48,22 @@ def responded(
 
 async def noop(*args):
     pass
+
+
+async def hang():
+    await asyncio.Event().wait()
+
+
+def during_warm(browser, name, effect):
+    """Make the browser's ``name`` step await ``effect`` when the warm runs it."""
+    original = getattr(browser, name)
+
+    async def patched(*args):
+        if asyncio.current_task() is browser._warm_task:
+            return await effect()
+        return await original(*args)
+
+    setattr(browser, name, patched)
 
 
 async def lookup_with(browser, fake_once, a_number: str = "012345678"):
@@ -263,19 +280,16 @@ async def test_dead_driver_transport_is_treated_as_browser_lost(acis_browser):
 
 
 async def test_browser_closing_mid_page_load_is_browser_lost(acis_browser):
-    class Page:
-        def on(self, event, handler):
-            pass
-
+    class Page(FakePage):
         async def goto(self, *args, **kwargs):
             raise TargetClosedError
 
         async def close(self):
             raise TargetClosedError
 
-    class Context:
+    class Context(FakeContext):
         async def new_page(self):
-            return Page()
+            return Page(self)
 
         async def clear_cookies(self, name):
             raise TargetClosedError
@@ -284,7 +298,7 @@ async def test_browser_closing_mid_page_load_is_browser_lost(acis_browser):
         pass
 
     acis_browser.start = noop
-    acis_browser._context = Context()
+    acis_browser._context = Context(payload=None)
     acis_browser._close = fake_close
 
     with pytest.raises(BrowserLostError):
@@ -396,9 +410,14 @@ CASE = ("987654321", "GT")
 NOT_FOUND = {"message": "No case info found for A-Number"}
 
 
+class FakeRequest:
+    def __init__(self, url):
+        self.url = url
+
+
 class FakeRoute:
     def __init__(self, url):
-        self.request = SimpleNamespace(url=url)
+        self.request = FakeRequest(url)
         self.sent = None
 
     async def continue_(self, url):
@@ -411,8 +430,9 @@ class FakeRoute:
 class FakeResponse:
     status = 200
 
-    def __init__(self, url, payload):
-        self.url = url
+    def __init__(self, request, payload, url=None):
+        self.request = request
+        self.url = url or request.url
         self.payload = payload
 
     async def text(self):
@@ -423,13 +443,18 @@ class FakePage:
     def __init__(self, context):
         self.context = context
         self.closed = False
+        self.url = "about:blank"
         self.form = ("", "")
-        self.listeners = {}
-        self.rewrite = None
+        self.listeners = defaultdict(list)
+        self.routes = []
+        self.submitted = []
         self.sent = []
 
     def on(self, event, handler):
-        self.listeners[event] = handler
+        self.listeners[event].append(handler)
+
+    def remove_listener(self, event, handler):
+        self.listeners[event].remove(handler)
 
     def is_closed(self):
         return self.closed
@@ -437,23 +462,35 @@ class FakePage:
     def locator(self, selector):
         return self
 
+    async def goto(self, url, **kwargs):
+        self.url = url
+
     async def route(self, pattern, handler):
-        self.rewrite = handler
+        self.routes.append((pattern, handler))
+
+    async def unroute(self, pattern, handler):
+        self.routes = [r for r in self.routes if r != (pattern, handler)]
 
     async def wait_for_selector(self, *args, **kwargs):
         await asyncio.Event().wait()
 
+    async def emit(self, event, arg):
+        for handler in list(self.listeners[event]):
+            await handler(arg)
+
     async def click(self):
-        url = CASE_URL.format(*self.form)
-        await self.listeners["request"](SimpleNamespace(url=url))
-        if self.rewrite:
+        self.submitted.append(self.form)
+        request = FakeRequest(CASE_URL.format(*self.form))
+        await self.emit("request", request)
+        url = request.url
+        for _, handler in self.routes:
             route = FakeRoute(url)
-            await self.rewrite(route)
+            await handler(route)
             url = route.sent
         if url:
             self.sent.append(url)
             payload = NOT_FOUND if PLACEHOLDER[0] in url else self.context.payload
-            await self.listeners["response"](FakeResponse(url, payload))
+            await self.emit("response", FakeResponse(request, payload, url))
 
     async def close(self):
         self.closed = True
@@ -480,7 +517,8 @@ class FakeContext:
             self.disclaimer_expires = 0
 
     async def close(self):
-        pass
+        for page in self.pages:
+            page.closed = True
 
 
 @pytest.fixture
@@ -512,21 +550,24 @@ async def lookup_case(browser):
     return await browser.lookup(*CASE, "GUATEMALA")
 
 
+WARM = PLACEHOLDER[:2]
+
+
 async def test_lookup_after_a_lookup_submits_the_warm_form_for_the_real_case(
     warm_browser, master_hearing
 ):
     await lookup_case(warm_browser)
     page = await warm_page(warm_browser)
-    assert page.form == PLACEHOLDER[:2]
+    assert page.form == WARM
 
     assert await lookup_case(warm_browser) == master_hearing
-    assert page.sent == [CASE_URL.format(*CASE)]
-    assert page.closed
+    assert page.submitted == [CASE, WARM]
+    assert page.sent == [CASE_URL.format(*CASE)] * 2
 
 
 async def test_warm_page_request_that_was_not_rewritten_is_never_returned(warm_browser):
     await lookup_case(warm_browser)
-    (await warm_page(warm_browser)).rewrite = None
+    (await warm_page(warm_browser)).routes.clear()
 
     with pytest.raises(UpstreamError):
         await lookup_case(warm_browser)
@@ -540,7 +581,21 @@ async def test_a_number_the_form_would_not_accept_is_not_sent_through_a_warm_pag
 
     await warm_browser.lookup("A-987654321", "GT", "GUATEMALA")
 
-    assert not page.sent
+    assert page.submitted[-1] == ("A-987654321", "GT")
+    assert page.sent[-1] == CASE_URL.format("A-987654321", "GT")
+
+
+async def test_a_number_the_form_would_not_accept_cancels_a_warm_in_progress(
+    warm_browser,
+):
+    during_warm(warm_browser, "_open_form", hang)
+    await lookup_case(warm_browser)
+    await asyncio.sleep(0)
+
+    await warm_browser.lookup("A-987654321", "GT", "GUATEMALA")
+
+    (page,) = warm_browser._context.pages
+    assert page.sent[-1] == CASE_URL.format("A-987654321", "GT")
 
 
 async def test_warm_page_with_an_expired_disclaimer_is_discarded_for_a_cold_load(
@@ -553,9 +608,8 @@ async def test_warm_page_with_an_expired_disclaimer_is_discarded_for_a_cold_load
 
     await lookup_case(warm_browser)
 
-    assert page.closed
-    assert not page.sent
-    assert warm_browser._context.pages[2].sent == [CASE_URL.format(*CASE)]
+    assert page.submitted == [CASE, CASE]
+    assert page.sent == [CASE_URL.format(*CASE)] * 2
 
 
 async def test_page_warmed_late_in_the_disclaimer_lifetime_outlives_it(warm_browser):
@@ -569,7 +623,8 @@ async def test_page_warmed_late_in_the_disclaimer_lifetime_outlives_it(warm_brow
     warm_browser._context.minute = 31
     await lookup_case(warm_browser)
 
-    assert page.sent == [CASE_URL.format(*CASE)]
+    assert page.submitted[-1] == WARM
+    assert page.sent[-1] == CASE_URL.format(*CASE)
 
 
 async def test_failed_lookup_does_not_warm(warm_browser):
@@ -579,41 +634,214 @@ async def test_failed_lookup_does_not_warm(warm_browser):
         await lookup_case(warm_browser)
     await asyncio.sleep(0)
 
-    assert len(warm_browser._context.pages) == 1
+    (page,) = warm_browser._context.pages
+    assert page.form == CASE
 
 
 async def test_failed_warm_falls_back_to_a_cold_load(warm_browser, master_hearing):
-    pages = warm_browser._context.pages
+    async def reset_connection():
+        raise PlaywrightError("net::ERR_CONNECTION_RESET")
 
-    async def flaky_open_form(page):
-        if len(pages) == 2:
-            raise PlaywrightError("net::ERR_CONNECTION_RESET")
-
-    warm_browser._open_form = flaky_open_form
+    during_warm(warm_browser, "_open_form", reset_connection)
     await lookup_case(warm_browser)
     await warm_browser._warm_task
 
     assert await lookup_case(warm_browser) == master_hearing
-    assert pages[1].closed
-    assert pages[2].sent == [CASE_URL.format(*CASE)]
+    (page,) = warm_browser._context.pages
+    assert page.submitted == [CASE, CASE]
 
 
-async def test_close_mid_warm_closes_the_warm_page(warm_browser):
+async def test_warm_timeout_leaves_the_page_usable_for_a_cold_load(
+    warm_browser, master_hearing
+):
+    # The warm has its route installed by the time it waits for the captcha
+    during_warm(warm_browser, "_wait_for_captcha", hang)
+    warm_browser.lookup_timeout = 0.01
+    await lookup_case(warm_browser)
+    await asyncio.sleep(0)
+
+    assert await lookup_case(warm_browser) == master_hearing
+    (page,) = warm_browser._context.pages
+    assert page.submitted == [CASE, CASE]
+
+
+async def test_close_mid_warm_cancels_the_warm(warm_browser):
     started = asyncio.Event()
-    pages = warm_browser._context.pages
 
-    async def hanging_open_form(page):
-        if len(pages) == 2:
-            started.set()
-            await asyncio.Event().wait()
+    async def start_and_hang():
+        started.set()
+        await hang()
 
-    warm_browser._open_form = hanging_open_form
+    during_warm(warm_browser, "_open_form", start_and_hang)
     await lookup_case(warm_browser)
     await started.wait()
 
     await warm_browser.close()
 
-    assert pages[1].closed
+    assert not warm_browser.is_running
+
+
+##### Page reuse #####
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+async def test_consecutive_lookups_reuse_one_page(warm_browser, intercept):
+    warm_browser.intercept = intercept
+
+    for _ in range(3):
+        await lookup_case(warm_browser)
+        if warm_browser._warm_task:
+            await warm_browser._warm_task
+
+    (page,) = warm_browser._context.pages
+    assert not page.closed
+    assert page.sent == [CASE_URL.format(*CASE)] * 3
+
+
+@pytest.mark.parametrize("intercept", [True, False])
+async def test_page_is_replaced_after_its_lookup_limit(
+    warm_browser, monkeypatch, intercept
+):
+    monkeypatch.setattr("acis_browser.browser.PAGE_MAX_LOOKUPS", 2)
+    warm_browser.intercept = intercept
+
+    for _ in range(3):
+        await lookup_case(warm_browser)
+        if warm_browser._warm_task:
+            await warm_browser._warm_task
+
+    first, second = warm_browser._context.pages
+    assert first.closed
+    assert not second.closed
+    assert len(first.sent) == 2
+    assert len(second.sent) == 1
+
+
+async def test_crashed_page_is_replaced_by_a_new_one(warm_browser, master_hearing):
+    warm_browser.intercept = False
+    await lookup_case(warm_browser)
+    (first,) = warm_browser._context.pages
+    await first.emit("crash", first)
+
+    assert await lookup_case(warm_browser) == master_hearing
+    assert first.closed
+    assert len(warm_browser._context.pages) == 2
+
+
+async def test_page_closed_while_warm_is_replaced_for_a_cold_load(
+    warm_browser, master_hearing
+):
+    await lookup_case(warm_browser)
+    await (await warm_page(warm_browser)).close()
+
+    assert await lookup_case(warm_browser) == master_hearing
+    assert len(warm_browser._context.pages) == 2
+    assert warm_browser._context.pages[-1].submitted == [CASE]
+
+
+async def test_listeners_and_routes_do_not_accumulate_across_lookups(warm_browser):
+    for _ in range(3):
+        await lookup_case(warm_browser)
+        page = await warm_page(warm_browser)
+
+        # Only the warm's own route, ready for the next lookup
+        assert (page.listeners["request"], page.listeners["response"]) == ([], [])
+        assert len(page.routes) == 1
+
+
+async def test_lookup_after_a_failed_warm_lookup_sends_its_own_case(
+    warm_browser, master_hearing
+):
+    await lookup_case(warm_browser)
+    page = await warm_page(warm_browser)
+    warm_browser._context.payload = {"message": "Invalid Captcha Provided"}
+    with pytest.raises(CaptchaError):
+        await lookup_case(warm_browser)
+    warm_browser._context.payload = master_hearing
+
+    assert await lookup_case(warm_browser) == master_hearing
+    assert page.submitted[-1] == CASE
+
+
+async def test_page_that_could_not_be_cleared_is_replaced(warm_browser, master_hearing):
+    async def failing_clear(page):
+        raise PlaywrightError("Target crashed")
+
+    warm_browser.intercept = False
+    warm_browser._clear_site_storage = failing_clear
+    await lookup_case(warm_browser)
+
+    assert await lookup_case(warm_browser) == master_hearing
+    first, second = warm_browser._context.pages
+    assert first.closed
+    assert second.submitted == [CASE]
+
+
+async def test_page_that_does_not_reach_the_blank_page_is_replaced(warm_browser):
+    async def stuck_goto(url, **kwargs):
+        raise PlaywrightTimeoutError("Timeout 5000ms exceeded.")
+
+    await lookup_case(warm_browser)
+    page = await warm_page(warm_browser)
+    page.url = ACIS_URL
+    page.goto = stuck_goto
+    warm_browser._context.minute = 30  # The warm is stale, so the page is reset
+
+    await lookup_case(warm_browser)
+
+    assert page.closed
+    assert warm_browser._context.pages[-1] is not page
+
+
+async def test_site_storage_is_cleared_only_after_the_app_is_unloaded(acis_browser):
+    calls = []
+
+    class Cdp:
+        async def send(self, method, params=None):
+            calls.append(method)
+
+        async def detach(self):
+            calls.append("detach")
+
+    class Context:
+        async def new_cdp_session(self, page):
+            return Cdp()
+
+    class Page:
+        context = Context()
+        url = ACIS_URL
+
+        async def goto(self, url, **kwargs):
+            calls.append("goto")
+            self.url = url
+
+        async def evaluate(self, script):
+            calls.append(script)
+
+    await acis_browser._clear_site_storage(Page())
+
+    unloaded = calls.index("goto")
+    assert unloaded < calls.index("sessionStorage.clear()")
+    assert unloaded < calls.index("Storage.clearDataForOrigin")
+
+
+async def test_response_to_another_lookups_request_is_ignored(
+    warm_browser, master_hearing
+):
+    warm_browser.intercept = False
+    await lookup_case(warm_browser)
+    (page,) = warm_browser._context.pages
+    stale_request = FakeRequest(CASE_URL.format("111111111", "MX"))
+    stale = FakeResponse(stale_request, {"Data": {"stale": True}})
+    click = page.click
+
+    async def click_then_get_a_stale_response():
+        await click()
+        await page.emit("response", stale)
+
+    page.click = click_then_get_a_stale_response
+
+    assert await lookup_case(warm_browser) == master_hearing
 
 
 def test_purging_site_storage_keeps_cookies(tmp_path):
