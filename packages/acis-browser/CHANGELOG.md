@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.10.3](https://github.com/sloria/eoir-api/compare/acis-browser-v3.10.2...acis-browser-v3.10.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* prevent port usage leak by re-using the same tab and renderer ([#218](https://github.com/sloria/eoir-api/issues/218)) ([413ca43](https://github.com/sloria/eoir-api/commit/413ca431743cf3d0756f4248d4be826017c00dc1))
+
 ## [3.10.2](https://github.com/sloria/eoir-api/compare/acis-browser-v3.10.1...acis-browser-v3.10.2) (2026-12-21)
 
 
