@@ -1,14 +1,14 @@
 repos:
 - repo: https://github.com/astral-sh/ruff-pre-commit
-  rev: v0.17.8
+  rev: 580f4ecf88124e8226fb96231fe92f115d14b339 # frozen: v0.17.8
   hooks:
     - id: ruff-check
     - id: ruff-format
 - repo: https://github.com/zizmorcore/zizmor-pre-commit
-  rev: v1.34.0
+  rev: a8821fe59d8acea05adef9c37bbe982230518200 # frozen: v1.34.0
   hooks:
     - id: zizmor
 - repo: https://github.com/astral-sh/uv-pre-commit
-  rev: 0.14.0
+  rev: 9c045ec19dc98040ec6b39dc18b1939e9640187a # frozen: 0.14.0
   hooks:
     - id: uv-lock
